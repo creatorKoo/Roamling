@@ -39,8 +39,10 @@ pub const PRESETS: &[(&str, Palette)] = &[
         pair(215.0, 18.0, 68.0, 6.0, 210.0, 32.0, 66.0, 65.0),
     ),
     (
+        // 누룽 쌀. Was 36 · 24~74 · 44, which read as burnt rice; the toasted
+        // brown below was approved on 2026-11-30 (docs/walk-sound-colour-design.md 5.5).
         "palette.ssal.gold",
-        pair(36.0, 24.0, 74.0, 44.0, 30.0, 25.0, 52.0, 78.0),
+        pair(32.0, 24.0, 70.0, 74.0, 30.0, 25.0, 52.0, 78.0),
     ),
     (
         "palette.ssal.blue",
