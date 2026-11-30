@@ -24,6 +24,13 @@
 이번 작업에서 갱신하지 않았다. 후속 통합에서 바인딩을 재생성하고 입력 통과 레이어와
 길게 누르기 제스처를 함께 검증해야 한다. 설계는 [이펙트 문서](pet-effects-design.md).
 
+## 폰 성향과 크기에 맞춘 걷는 속도 (2026-11-29, R31)
+
+`handheld_tuning()`(걷기 사이 멈춤 15)과 `PetLoop.set_handheld(bool)`을 추가했다 — 둘 다 추가뿐이고 기존
+레코드·메서드는 그대로다. 펫이 무엇을 하는지는 `docs/behavior-flow.md` 3.2. 걷는 속도가 몸 크기를 따르는 것은
+셸이 할 일 없이 모든 셸에 온다(이미 넘기는 `set_object_size`·`set_scale`을 쓴다). Android 셸이 새 둘을 부르려면
+비공개 저장소에서 `core/`를 이 커밋으로 옮겨 바인딩을 다시 만든다.
+
 ## 이 저장소에서 일할 때 지킬 것
 
 - **FFI 표면(`rust/roamling-core/src/ffi/`)은 Android와의 계약이다.** Swift만 보고 이름·인자·레코드를 바꾸면

@@ -284,6 +284,20 @@ impl RuntimeTuning {
     }
 }
 
+/// The roaming pause on a phone. The desktop's 40 (28 to 58 s) left a phone pet
+/// walking 2.8% of the time, and the first tester outside the family asked for
+/// it to walk "more often, and a lot" (`docs/requests.md` R31). 15 is 10.5 to
+/// 21.75 s.
+pub const HANDHELD_WANDER_PAUSE: f64 = 15.0;
+
+impl RuntimeTuning {
+    /// The desktop defaults with the phone's shorter pause between strolls.
+    /// Everything else -- speeds, gait, rest -- is the same pet.
+    pub fn handheld() -> Self {
+        Self::default().with(RuntimeTuningKey::WanderPause, HANDHELD_WANDER_PAUSE)
+    }
+}
+
 impl Default for RuntimeTuning {
     fn default() -> Self {
         Self::new(

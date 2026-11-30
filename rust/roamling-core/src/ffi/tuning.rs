@@ -72,6 +72,27 @@ pub fn normalize_tuning(
     }
 }
 
+/// The tuning a phone starts from: the desktop defaults with a shorter pause
+/// between strolls (`RuntimeTuning::handheld`). Pair it with
+/// `PetLoop::set_roaming_style(Handheld)`, which changes where strolls go.
+#[uniffi::export]
+pub fn handheld_tuning() -> FfiTuning {
+    let tuning = RuntimeTuning::handheld();
+    normalize_tuning(
+        tuning.walking_speed,
+        tuning.wander_pause,
+        tuning.cross_display_wander_chance,
+        tuning.pointer_awareness_distance,
+        tuning.approach_distance,
+        tuning.approach_speed,
+        tuning.approach_hold,
+        tuning.hit_region_scale,
+        tuning.gait_cadence,
+        tuning.evade_speed_scale,
+        tuning.idle_before_rest,
+    )
+}
+
 /// What the initialiser will clamp this key to, given the rest of the tuning.
 /// One bound moves: arming a catch further away than the pet can notice is
 /// meaningless, so it ends where awareness does.

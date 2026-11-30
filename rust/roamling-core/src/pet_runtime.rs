@@ -32,6 +32,8 @@ mod rest_tests;
 #[cfg(test)]
 mod restart_tests;
 #[cfg(test)]
+mod roaming_style_tests;
+#[cfg(test)]
 mod walk_cut_short_tests;
 
 use names::{describe, proximity_name, state_name};
@@ -69,6 +71,13 @@ const PETTING_SPEED_DEAD_ZONE: f64 = 20.0;
 const PETTING_FULL_SPEED: f64 = 400.0;
 const PETTING_RESPONSE_SECONDS: f64 = 0.12;
 const PETTING_SETTLE_SECONDS: f64 = 0.30;
+
+/// The footprint the walking speed is tuned for: every shell's pet at 1x.
+const WALKING_BASE_WIDTH: f64 = 96.0;
+/// The slowest a shrunken pet walks, as a share of the tuned speed. Below this
+/// a phone pet at 0.1x would crawl a 300 dp stroll for twenty seconds of
+/// 60 Hz ticks; a speck that size cannot show its feet sliding anyway.
+const WALKING_SCALE_FLOOR: f64 = 0.4;
 
 /// Sitting and waking are authored pacing rather than a preference, so only the
 /// idle threshold is tunable. Ported from `RestConfiguration`.
@@ -125,6 +134,19 @@ impl Aimlessness {
         let raw = (self.unit() * count as f64) as i64;
         raw.clamp(0, count as i64 - 1) as usize
     }
+}
+
+/// Where a stroll may go, by the shape of the screen the pet lives on.
+///
+/// A desktop has a floor -- the taskbar or the Dock -- and the desktop rule
+/// keeps most strolls along it. A phone held upright has none, and the same
+/// rule turned its tall, narrow screen into long climbs up and down
+/// (`docs/walk-sound-colour-design.md` 1.1). The shell says which one it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RoamingStyle {
+    #[default]
+    Desktop,
+    Handheld,
 }
 
 /// What the platform gathered for this tick.
@@ -211,6 +233,7 @@ pub struct PetRuntime {
     cached_focus: Option<FocusSnapshot>,
     focus_queried_at: f64,
     object_size: WorldSize,
+    roaming_style: RoamingStyle,
 
     is_roaming_enabled: bool,
     is_pointer_avoidance_enabled: bool,
@@ -280,6 +303,7 @@ impl PetRuntime {
             cached_focus: None,
             focus_queried_at: f64::NEG_INFINITY,
             object_size: WorldSize::new(96.0, 104.0),
+            roaming_style: RoamingStyle::Desktop,
             is_roaming_enabled: true,
             is_pointer_avoidance_enabled: true,
             are_interactions_enabled: true,
@@ -403,6 +427,34 @@ impl PetRuntime {
         self.object_size = size;
     }
 
+    /// The shell's answer to "is there a floor". Only where strolls go
+    /// changes; how often and how fast stay with the tuning.
+    pub fn set_roaming_style(&mut self, style: RoamingStyle) {
+        if self.roaming_style != style {
+            self.record("roaming", &format!("style {style:?}"));
+        }
+        self.roaming_style = style;
+    }
+
+    /// The speed a walk travels at for this footprint.
+    ///
+    /// The drawn gait covers ground in proportion to the drawn body, and its
+    /// playback rate is not touched (`tuning.rs` `locomotion_animation_rate`).
+    /// So a pet shown at 0.65x has to travel at 0.65x for the same cycle to
+    /// read as the same walk -- at the tuned 160 it covered 2.7 body widths a
+    /// cycle where 1x covers 1.8 (`docs/walk-sound-colour-design.md` 3.1).
+    /// At 96 wide this is exactly the tuned speed, so a pet at 1x, and the
+    /// recorded session, walk as they always did. Evading is left alone: it
+    /// has to clear the cursor whatever the size.
+    fn walking_speed(&self) -> f64 {
+        let scale = (self.object_size.width / WALKING_BASE_WIDTH).max(WALKING_SCALE_FLOOR);
+        if scale.is_finite() {
+            self.tuning.walking_speed * scale
+        } else {
+            self.tuning.walking_speed
+        }
+    }
+
     pub fn set_flags(&mut self, roaming: bool, avoidance: bool, interactions: bool) {
         self.is_roaming_enabled = roaming;
         self.is_pointer_avoidance_enabled = avoidance;
@@ -493,7 +545,7 @@ impl PetRuntime {
         self.pointer_model
             .set_configuration(proposed.pointer_configuration());
         self.pointer_model.reset();
-        self.movement.set_maximum_speed(proposed.walking_speed);
+        self.movement.set_maximum_speed(self.walking_speed());
         if pause_changed && !self.movement.has_route() && !self.behavior.state().is_held() {
             self.next_wander_at = now + proposed.wander_delay(0.5);
         }
@@ -724,7 +776,7 @@ impl PetRuntime {
                 self.movement.cancel_route(false);
                 self.behavior
                     .handle(BehaviorInput::Pointer(PointerProximity::Catchable), now);
-                self.movement.set_maximum_speed(self.tuning.walking_speed);
+                self.movement.set_maximum_speed(self.walking_speed());
                 self.movement.update_route(delta_time);
                 self.next_wander_at = swift_max(self.next_wander_at, now + 1.0);
             } else if let Some(clear) = self.crossing_clear {
@@ -777,7 +829,7 @@ impl PetRuntime {
                     }
                     PointerProximity::Watching | PointerProximity::Catchable => {
                         self.movement.cancel_route(false);
-                        self.movement.set_maximum_speed(self.tuning.walking_speed);
+                        self.movement.set_maximum_speed(self.walking_speed());
                         self.movement.update_route(delta_time);
                         self.next_wander_at = swift_max(self.next_wander_at, now + 0.8);
                     }
@@ -1066,7 +1118,7 @@ impl PetRuntime {
             // The distance the rest lifecycle wakes at, which is the pointer
             // model's and does not care whether avoidance is on.
             pointer_wake_distance: self.pointer_model.configuration().awareness_distance,
-            walking_speed: self.tuning.walking_speed,
+            walking_speed: self.walking_speed(),
             // Being petted owns the pet outright, and is not a glance: a
             // glance is something the pet tires of, and this is not.
             is_pointer_owned: approach_held
@@ -1202,7 +1254,7 @@ impl PetRuntime {
         self.is_evade_transitioning = false;
         self.behavior
             .handle(BehaviorInput::BeginInterestTravel, now);
-        self.movement.set_maximum_speed(self.tuning.walking_speed);
+        self.movement.set_maximum_speed(self.walking_speed());
         self.next_wander_at = f64::INFINITY;
         self.movement.update_route(delta_time);
         false
@@ -1212,7 +1264,7 @@ impl PetRuntime {
     /// the current event asked for. Returns whether it wore one.
     fn hold_seat(&mut self, now: f64, delta_time: f64) -> bool {
         self.movement.cancel_route(false);
-        self.movement.set_maximum_speed(self.tuning.walking_speed);
+        self.movement.set_maximum_speed(self.walking_speed());
         self.movement.update_route(delta_time);
         if self.activity.has_arrival_reaction() {
             let effects = self

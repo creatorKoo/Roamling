@@ -34,7 +34,7 @@ impl PetRuntime {
             }
             BehaviorState::FindSleepSpot => {
                 self.movement
-                    .set_maximum_speed(swift_max(24.0, self.tuning.walking_speed * 0.75));
+                    .set_maximum_speed(swift_max(24.0, self.walking_speed() * 0.75));
                 if self.movement.has_route() {
                     if self.movement.update_route(delta_time).reached_destination {
                         self.arrive_at_rest(situation, now);
@@ -122,7 +122,7 @@ impl PetRuntime {
                 let route = DisplayTopology::new(self.displays.clone())
                     .route(self.movement.position(), *point);
                 self.movement
-                    .set_maximum_speed(swift_max(24.0, self.tuning.walking_speed * 0.75));
+                    .set_maximum_speed(swift_max(24.0, self.walking_speed() * 0.75));
                 self.movement.set_route(route.waypoints);
                 if !self.movement.has_route() {
                     self.arrive_at_rest(situation, now);

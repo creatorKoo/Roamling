@@ -24,7 +24,8 @@ MVP 4 게이트 안에서 발견된 결함 다섯 개가 전부 이 흐름에 �
 - 산책 후보, 작업 창 옆 좌석, 휴식 안전지대는 같은 배치 영역을 사용한다. 실제 `frame`과
   통행용 topology는 그대로이고, 휴식 직전에는 현재 자리가 공유 경계 여유 안인지도 확인한다.
   근거: `PetRuntime::random_wander_point`, `make_situation`, `begin_rest_travel`과
-  `display_policy::placement_world`.
+  `display_policy::placement_world`. 폰 성향의 산책 후보(`random_heading_point`, `docs/behavior-flow.md` 3.2)도
+  같은 배치 영역 안에서 고르고, 화면이 하나일 때만 쓴다.
 - 경계를 향한 다음 waypoint에 충분히 가까워지면 이웃 화면 안쪽 waypoint까지 이동을
   유지한다. 그 구간에는 커서 응시·회피·좌석 재평가가 경로를 끊지 않고, 실제 클릭으로
   잡기는 가능하다. 이벤트의 경로 취소도 통과를 막지 않는다. 안쪽에 들어온 뒤 평소 배치

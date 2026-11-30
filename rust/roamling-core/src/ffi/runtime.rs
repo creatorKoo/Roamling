@@ -10,6 +10,7 @@ use crate::geometry::WorldPoint;
 use crate::geometry::WorldRect;
 use crate::geometry::WorldSize;
 use crate::pet_runtime::PetRuntime;
+use crate::pet_runtime::RoamingStyle;
 use crate::pet_runtime::TickInput;
 use crate::source_state::StateDeclaration;
 use crate::tuning::RuntimeTuning as CoreTuning;
@@ -193,6 +194,17 @@ impl PetLoop {
             .lock()
             .unwrap()
             .set_object_size(WorldSize::new(width, height));
+    }
+
+    /// The pet lives on a phone held upright: strolls pick a heading first,
+    /// mostly level or diagonal, instead of keeping to a floor that is not
+    /// there (`RoamingStyle`). Pair with `handheld_tuning()`.
+    pub fn set_handheld(&self, handheld: bool) {
+        self.inner.lock().unwrap().set_roaming_style(if handheld {
+            RoamingStyle::Handheld
+        } else {
+            RoamingStyle::Desktop
+        });
     }
 
     pub fn set_flags(&self, roaming: bool, avoidance: bool, interactions: bool) {

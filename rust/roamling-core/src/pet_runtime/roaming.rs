@@ -6,11 +6,31 @@
 
 use super::*;
 
+/// Of a handheld stroll's headings, the share within 25 degrees of level and
+/// the share between 25 and 55; the rest climb at 55 to 80.
+const HANDHELD_LEVEL_SHARE: f64 = 0.40;
+const HANDHELD_DIAGONAL_SHARE: f64 = 0.45;
+
+/// Folds a coordinate back inside `[low, high]` the way a ball comes off a
+/// wall, however far past it the leg would have gone.
+pub(super) fn bounce(value: f64, low: f64, high: f64) -> f64 {
+    let span = high - low;
+    if !(span > 0.0) || !value.is_finite() {
+        return low;
+    }
+    let period = span * 2.0;
+    let mut travelled = (value - low) % period;
+    if travelled < 0.0 {
+        travelled += period;
+    }
+    low + if travelled <= span { travelled } else { period - travelled }
+}
+
 impl PetRuntime {
     /// Walks whatever route roaming already has and paces the next pause.
     /// Choosing where to stroll is the director's job, not this one.
     pub(super) fn update_roaming(&mut self, now: f64, delta_time: f64) {
-        self.movement.set_maximum_speed(self.tuning.walking_speed);
+        self.movement.set_maximum_speed(self.walking_speed());
         if !self.is_roaming_enabled {
             self.movement.cancel_route(false);
             self.movement.update_route(delta_time);
@@ -32,7 +52,7 @@ impl PetRuntime {
         self.is_evade_transitioning = false;
         let route =
             DisplayTopology::new(self.displays.clone()).route(self.movement.position(), point);
-        self.movement.set_maximum_speed(self.tuning.walking_speed);
+        self.movement.set_maximum_speed(self.walking_speed());
         self.movement.set_route(route.waypoints);
 
         // A destination the pet is already standing on leaves nothing to walk:
@@ -72,10 +92,62 @@ impl PetRuntime {
         // safe area folds onto the same edge, so a pet parked on that edge is
         // handed its own position back. Filtered after the draw, not instead of
         // it -- the sampler's random draws stay in the same order.
+        // A handheld screen is one display with no floor. With a second
+        // display there is a seam to cross, which only the desktop rule knows.
+        let handheld = self.roaming_style == RoamingStyle::Handheld && self.displays.len() == 1;
         (0..WANDER_CANDIDATE_COUNT)
-            .filter_map(|_| self.random_wander_point())
+            .filter_map(|_| {
+                if handheld {
+                    self.random_heading_point()
+                } else {
+                    self.random_wander_point()
+                }
+            })
             .filter(|candidate| position.distance(*candidate) > radius)
             .collect()
+    }
+
+    /// A stroll on a phone held upright: the heading first, then the distance.
+    ///
+    /// The desktop rule below draws a point -- most of them along the bottom
+    /// band -- and walks to it, which on a tall, narrow screen made 57% of the
+    /// walking time a climb straight up or down (`docs/walk-sound-colour-design.md`
+    /// 1.1). Here the heading is mostly level or diagonal and the leg is
+    /// measured against the screen's short side. A leg that would leave the
+    /// safe area bounces off its edge instead of being clamped onto it, so the
+    /// edge does not collect destinations.
+    pub(super) fn random_heading_point(&mut self) -> Option<WorldPoint> {
+        let position = self.movement.position();
+        let target = self
+            .world
+            .display_containing(position)
+            .or_else(|| self.world.nearest_display(position))
+            .cloned()
+            .or_else(|| self.displays.first().cloned())?;
+        let safe = placement_frame(&target, &self.displays).inset_by(
+            self.object_size.width / 2.0 + 18.0,
+            self.object_size.height / 2.0 + 12.0,
+        );
+        if safe.is_empty() {
+            return Some(target.visible_frame.center());
+        }
+        let band = self.rng.unit();
+        let (low, high) = if band < HANDHELD_LEVEL_SHARE {
+            (0.0, 25.0)
+        } else if band < HANDHELD_LEVEL_SHARE + HANDHELD_DIAGONAL_SHARE {
+            (25.0, 55.0)
+        } else {
+            (55.0, 80.0)
+        };
+        let angle = (low + self.rng.unit() * (high - low)).to_radians();
+        let across = if self.rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        let along = if self.rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        let short_side = swift_min(safe.size.width, safe.size.height);
+        let leg = short_side * (0.6 + self.rng.unit() * 0.6);
+        Some(WorldPoint::new(
+            bounce(position.x + across * angle.cos() * leg, safe.min_x(), safe.max_x()),
+            bounce(position.y + along * angle.sin() * leg, safe.min_y(), safe.max_y()),
+        ))
     }
 
     pub(super) fn random_wander_point(&mut self) -> Option<WorldPoint> {

@@ -91,7 +91,8 @@ Petdex 9행만 있는 패키지에서 `sit`은 `waiting`이 아니라 **`idle`�
 idle (row 0, 앉아서 깜박)
  │
  ├─ 28~58초 뒤 ─────────────────▶ wander (row 1/2, 걷기)
- │   (wanderPause 40 × 0.7~1.45)      │
+ │   (wanderPause 40 × 0.7~1.45)      │   속도 = walkingSpeed × 몸 너비/96 (3.2)
+ │   폰은 10.5~21.8초 (3.2)           │
  │                                    └─ 목적지 도착 ──▶ idle
  │
  └─ 사용자 입력이 75초 없음 ────▶ sit (확장 sitting, 꾸벅)
@@ -169,6 +170,21 @@ Windows는 새 캡처 때만 필드를 넘기지만 macOS는 매 tick 넘긴다.
 으로 처리됐다. 75초를 기다려 재운 결과가 "앉은 자세 그대로"라서 펫이 잤는지 아닌지
 알 수가 없었다. 지금은 넷이 각자 그림을 갖는다 — 꾸벅이는 `sitting`, 웅크린 `sleeping`,
 그 둘을 잇는 `stretching`.
+
+### 3.2 걷는 속도와 폰의 산책 (R31, 2026-11-29)
+
+**걷는 속도는 몸 크기를 따른다.** 산책·잠자리로 가기·관심 자리로 가기는 `walkingSpeed × 몸 너비/96`으로
+움직인다(`PetRuntime::walking_speed`, 최저 0.4배 `WALKING_SCALE_FLOOR`). 걷기 그림의 재생 속도는 그대로다
+(`RuntimeTuning::locomotion_animation_rate`) — 그림 한 바퀴가 그린 몸에 비례한 거리를 가므로, 작게 줄인 펫도
+1배와 같은 걸음으로 보인다. 1배(96)에서는 튜닝 값 그대로라 PC·맥의 기본 크기와 녹화 기준은 달라지지 않는다.
+커서 피하기는 크기와 상관없이 그대로다(`pet_runtime/evade.rs`).
+
+**폰은 성향이 따로다.** Android 셸이 `handheld_tuning()`(걷기 사이 멈춤 15 → 10.5~21.8초, `RuntimeTuning::handheld`)으로
+펫을 만들고 `PetLoop::set_handheld(true)`를 부르면, 산책 목적지를 아래 띠가 아니라 **방향부터** 고른다
+(`pet_runtime/roaming.rs` `random_heading_point`): 25° 안쪽 40% · 25~55° 45% · 55~80° 15%, 거리는 안전 영역
+짧은 변의 0.6~1.2배, 넘치면 벽에서 되튄다. 384×790 dp 화면에 0.65배로 잰 세로(60° 이상) 이동은 걷는 거리의
+56~62% → 25~29%, 아래 띠에 멈추는 비율은 25%다(`pet_runtime/roaming_style_tests.rs`). 화면이 둘이면 데스크톱
+규칙으로 돌아간다. 데스크톱 셸은 이것을 부르지 않는다.
 
 ## 4. 흐름 B — 커서가 다가올 때
 
@@ -506,10 +522,10 @@ differential 픽스처 10개가 위치로 이름을 부른다.
 
 | 상태 | 얼마나 머무는가 | 무엇이 끝내는가 | 정의 위치 |
 |---|---|---|---|
-| `idle` | 28~58초 (`wanderPause` 기본 40초, 2026-09-04부터) | 배회 스케줄러 | `RuntimeTuning.wanderDelay` |
-| `wander` | 목적지까지 (160pt/s) | 도착 | `MovementController` |
+| `idle` | 28~58초 (`wanderPause` 기본 40초, 2026-09-04부터). 폰은 10.5~21.8초(15초, 3.2) | 배회 스케줄러 | `RuntimeTuning.wanderDelay` · `RuntimeTuning::handheld` |
+| `wander` | 목적지까지 (160pt/s × 몸 너비/96, 최저 0.4배 — 1배는 160) | 도착 | `MovementController` · `PetRuntime::walking_speed` |
 | `sit` | 2.4초 | 고정 타이머 | `RestConfiguration.sittingDuration` |
-| `findSleepSpot` | 목적지까지 (120pt/s) — director가 `SleepInPlace`를 주면 아예 건너뜀 (3.1) | 도착 | `rest.rs` `follow_rest_answer` |
+| `findSleepSpot` | 목적지까지 (걷는 속도의 0.75배, 1배는 120pt/s) — director가 `SleepInPlace`를 주면 아예 건너뜀 (3.1) | 도착 | `rest.rs` `follow_rest_answer` |
 | `sleep` | 무제한 | 입력 0.8초 · 커서 접근 · director의 `NoRestSpot` | `rest.rs` `update_rest_lifecycle` |
 | `wake` | 0.7초 | 고정 — 잡기만 끊는다 | `behavior.rs` `timing::WAKE` |
 | `stretch` | **1.9초** | 고정 — 잡기만 끊는다. 포팅 대조군은 1.0초(`timing::STRETCH`)로 비교되고 런타임이 `timing::FULL_STRETCH`를 넣는다 | `BehaviorController::with_stretch_duration` |
