@@ -237,9 +237,11 @@ detached component를 재고 위반 시 non-zero로 끝난다. **한 프레임�
 있는 크기가 아니다** — 기존 시트에서 22프레임이 1px 조각을 달고 있었다. 정식 호출과 면제
 플래그의 의미는 `docs/history/mochi-v3-plan.md` 0.5절.
 
-**이미지 생성은 PixelLab MCP가 계획된 경로다.** 붙어 있으면 Claude가 직접 생성하고, 없으면
-직접 만들려 하지 말고 사용자에게 경로를 확인한다. 어느 쪽이든 생성 이후(frame 추출, alpha
-검증, atlas 합성, QA, packaging)는 Claude의 몫이다. 파이프라인·비용은 `docs/pets.md`.
+**이미지 생성은 지금 Paseo의 Antigravity Gemini 4 Neon으로 한다 (사용자 2026-11-29).** 계획된
+경로였던 PixelLab MCP는 붙어 있지 않다. **네온은 새 그림(추가 동작·방 소품)에만 쓰고 지금 시트는 다시
+그리지 않는다** — 시험해 보니 우리 그림체를 흉내 낼 뿐 더 낫지 않았다. 생성 이후(frame 추출, alpha
+검증, atlas 합성, QA, packaging)는 Claude의 몫이다. 네온 원본은 JPEG이고 5px 격자라 그냥 줄이면
+흐려진다 — 절차·함정은 `docs/pets.md`.
 **`api.pixellab.ai/v1`은 deprecated이므로 v1 문서를 근거로 계획을 세우지 않는다.**
 
 ## Python
