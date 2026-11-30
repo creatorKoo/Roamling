@@ -1478,3 +1478,5 @@
   없어 사용 안내 revision은 그대로다(`docs/usage-guide.md`).
 - 데스크톱은 `v0.7.2` 태그로 Release 워크플로가 서명·발행하고, Android는 같은 코어 커밋을 고정해 0.7.2/7002로 올린다. Android 서명
   번들(`scripts/release-android.ps1`)과 Play 업로드는 사용자가 한다.
+- **결과** 데스크톱 `v0.7.2`는 공개됐고 공개 파일의 해시·서명·버전을 확인했다(`docs/release.md` "0.7.2 배포 결과"). Android는
+  0.7.2/7002를 비공개 저장소 main에 올렸고, 서명 번들과 비공개 테스트 트랙 업로드가 사용자 몫으로 남았다.

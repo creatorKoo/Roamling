@@ -102,3 +102,17 @@ Apple Developer Program 연 $99는 **여전히 안 냈다.** 내면 첫 다운�
 - Windows PE와 macOS Info.plist의 제품/빌드 버전 0.7.1 확인. macOS 서명·패키지 실제 실행은 CI에서 확인.
 - Android도 0.7.1/7001, 같은 코어 커밋으로 서명 번들·로컬 검사·원격 CI를 완료했다.
   Android 자료는 비공개 저장소에 유지한다. Play Console 브라우저 연결이 없어 내부 테스트 업로드는 미완료다.
+
+## 0.7.2 배포 결과 (2026-11-30)
+
+- 릴리스 커밋 `2fc3459`, 태그 `v0.7.2`. 담긴 것은 R31(`docs/requests.md`) — 몸 크기에 맞춘 걷는 속도, 누룽 쌀 새 색, 그리고
+  Android만 켜는 폰 성향.
+- https://github.com/creatorKoo/Roamling/releases/tag/v0.7.2 에 공개. 자동으로 생긴 본문이 변경 비교 링크 한 줄뿐이라, 앱의 업데이트
+  안내가 여는 그 페이지에 데스크톱에서 달라진 두 가지(걷는 속도, 누룽 쌀 — 이미 고른 사람은 다시 골라야 새 색)를 적었다.
+- Release 워크플로 `46418701900`과 main의 Check Windows `46418695756` · Check macOS `46418695674` 모두 성공. macOS 작업은 패키징된
+  앱을 실제로 켜 보는 `smoke-launch`를 지났다.
+- 공개 파일 6개를 로그인 없이 받아 GitHub 자산의 SHA-256과 대조했다 — 모두 같다.
+- `releases/latest/download/appcast.json`은 0.7.2이고, 피드와 서명 파일이 태그의 것과 바이트까지 같다.
+- `roamling-appcast verify`(앱에 든 공개키)로 피드·Windows 실행 파일·macOS ZIP의 Ed25519 서명 통과.
+- 받은 `roamling.exe`의 제품·파일 버전, `Roamling-Setup.exe`의 제품 버전, ZIP 속 `Info.plist`의 두 버전 모두 0.7.2.
+- Android는 같은 코어 커밋을 고정해 0.7.2/7002로 올렸다(비공개 저장소). 서명 번들과 Play 업로드는 사용자가 한다.
