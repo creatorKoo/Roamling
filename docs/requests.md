@@ -1470,3 +1470,11 @@
 - Windows PE와 macOS Info.plist의 제품/빌드 버전 0.7.1 확인. macOS 서명·패키지 실제 실행은 CI에서 확인.
 - Android도 0.7.1/7001, 같은 코어 커밋으로 서명 번들·로컬 검사·원격 CI를 완료했다.
   Android 자료는 비공개 저장소에 유지한다. Play Console 브라우저 연결이 없어 내부 테스트 업로드는 미완료다.
+## 보리쌀 0.7.2 발행 (2026-11-30)
+
+- 사용자: "응 지울거 지우고 버저닝할까? 발행하자" — 작업 브랜치 `r31-walk-room-colour`(공개)·`r31-room-handheld`(Android)는
+  main으로 옮긴 뒤 지웠다. 0.8.0은 앨범·레벨 몫(비공개 저장소 A-R18)이라 이번 판은 0.7.2다.
+- 담는 것: R31 — 몸 크기에 맞춘 걷는 속도, 폰 성향(더 자주·방향 먼저), 누룽 쌀 새 색, Android 방의 집·밥그릇. 조작이 바뀐 것은
+  없어 사용 안내 revision은 그대로다(`docs/usage-guide.md`).
+- 데스크톱은 `v0.7.2` 태그로 Release 워크플로가 서명·발행하고, Android는 같은 코어 커밋을 고정해 0.7.2/7002로 올린다. Android 서명
+  번들(`scripts/release-android.ps1`)과 Play 업로드는 사용자가 한다.
