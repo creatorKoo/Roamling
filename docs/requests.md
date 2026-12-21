@@ -25,7 +25,19 @@
 
 ## 대기
 
-없음.
+### R33. 손 흔들기가 만세로 보인다 — `waving` 줄을 다시 그린다 (2026-12-21)
+
+- **누가·언제** 사용자가 R32 아침 인사의 녹화(`output/moments/`, 미추적)를 보고.
+- **원문** "흠 보니까 손 흔드는것도 하나 다시 만들던가 해야겠어 보니까 만세지 손을 흔드는게 아니야 / 글고 그러니까 너는 그림 못
+  그리니까 드랍할래 / 일단 챗지피티로 할까나 아니면 제미나이로 옮겨갈까나 검토해줄래?"
+- **무엇이 바뀌나** `waving`은 표준 9행의 한 줄이다(칸 24–27, 4칸, 0.70초 — `docs/art/mochi-sheet.md`). 아침 인사만이 아니라
+  agent 완료 축하(capability `Celebrate`)도 이 줄이라 **PC판 모습도 같이 바뀐다.** Petdex 데스크탑은 이 줄의 앞 4칸만 재생하므로
+  흔들기가 4칸 안에서 읽혀야 한다 — 한 앞발만 들어 좌우로, 나머지 발은 땅에. 내장 Mochi는 `mochi-v3` 패키지와 같은 바이트라 둘을
+  같이 바꾼다. 쌀의 같은 줄도 볼지는 함께 정한다.
+- **그리는 쪽** Claude는 그리지 않는다(사용자 결정). 사용자가 외부 도구로 전신 4칸을 그리고, 추출·QA(`scripts/pet_qa.py`)·합성은
+  Claude가 한다. 도구는 검토 중 — 지금 시트는 ChatGPT 이미지로 그렸고(`docs/history/built-in-assets-before-ssal.md`,
+  `docs/art/mochi-animation-handoff.md`), 네온 시험의 함정은 `docs/pets.md` "Antigravity Gemini 4 Neon".
+- **상태** 대기 — 도구 선택과 그림을 기다린다.
 
 ---
 
@@ -47,7 +59,8 @@
   `PetRuntime::greet_morning`(`pet_runtime/greeting.rs`): 지금 있는 휴식의 잠 → 깨기 → 기지개에 손 흔들기 한 번을 붙였다. 무작위
   수를 뽑지 않는다. FFI는 `PetLoop::greet_morning`, `morning_greeting_due` 둘을 더했다. 흐름은 `docs/behavior-flow.md` 3.3, 테스트는
   `pet_runtime/greeting_tests.rs`·`moments.rs`.
-- **상태** ① 코어 완료, Android 연결 중. ②·③ 대기.
+- **상태** ① 완료(코어 `9267ddf`, Android 셸 연결·에뮬레이터 확인) — 사용자 실사용 확인 대기. 녹화를 본 사용자가 손 흔들기가
+  만세로 보인다고 했다 → R33. ②·③ 보류 — 사용자: "아직은 친구끼리 말고 하나의 기능에 집중했으면 좋겠어".
 
 ### R31. 테스터 의견 — 더 자주·대각선으로 걷기, 걸음 종류, 쓰다듬기 소리, 누룽 쌀 색 (2026-11-29)
 
