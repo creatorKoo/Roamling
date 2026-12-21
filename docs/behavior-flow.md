@@ -186,6 +186,30 @@ Windows는 새 캡처 때만 필드를 넘기지만 macOS는 매 tick 넘긴다.
 56~62% → 25~29%, 아래 띠에 멈추는 비율은 25%다(`pet_runtime/roaming_style_tests.rs`). 화면이 둘이면 데스크톱
 규칙으로 돌아간다. 데스크톱 셸은 이것을 부르지 않는다.
 
+### 3.3 폰의 아침 인사 (R32, 2026-12-21)
+
+**밤새 잠겨 있던 폰을 아침에 처음 풀면, 친구는 웅크려 자는 모습으로 나타나 기지개를 켜고 손을 한 번 흔든다.** 데스크톱
+셸은 이것을 부르지 않는다.
+
+```text
+잠금 해제 ──▶ sleep (확장 sleeping) ── 1.0초 (+ 친구 순서 × 0.4초) ──▶ wake 0.7초 ─▶ stretch 1.9초 ─▶ celebrate (waving) 0.7초 ─▶ idle
+```
+
+- **아침인지는 코어가 정한다** — `moments::morning_greeting_due`: 4시간 넘게 잠겨 있었고(`MORNING_MIN_LOCKED_SECONDS`), 푼 시각이
+  현지 4시~12시 전(`MORNING_HOURS`)이고, 오늘 아직 인사하지 않았을 때. 셸은 잠겨 있던 시간과 현지 시각·날짜를 넘기고, 인사한
+  날을 저장한다 — 하루 한 번은 앱이나 폰이 다시 켜져도 지켜진다.
+- **순서는 이미 있는 것들이다** (`PetRuntime::greet_morning`, `pet_runtime/greeting.rs`). 쉬기의 입력 그대로(`BeginRest` →
+  `SeekSleepSpot` → `SleepSpotReached`) 잠에 들이고 — 반응 중인 펫은 먼저 `Calm`으로 세운다 — 때가 되면 휴식이 깨우는 길
+  (`cancel_rest_for_activity`)로 깨운다. 기지개가 끝나 `idle`이 된 tick에 완료 축하와 같은 `SmallCelebrate`를 한 번 입힌다
+  (`update_morning_greeting`, `begin_tick`에서 상태기 tick 바로 뒤).
+- **잠금 해제가 곧 입력인데도 자는 모습이 보이는 이유.** 셸은 다시 나타날 때 입력 시계를 새로 시작하고, 쉬는 펫은 입력 0.8초
+  안이면 깬다(3절). 인사 중의 처음 1초만은 그 규칙이 깨우지 않는다(`finish_tick`의 `is_morning_asleep`).
+- **끊기.** 깨는 2.6초 동안 펫을 가져갈 수 있는 것은 잡기뿐이라는 규칙은 그대로다. 잡히거나 손을 바라보는 중이면 손 흔들기는
+  하지 않는다. 손이 다가와 일찍 깨면 깬 그대로 이어서 흔든다. 일어나기 전에 다시 잠기면(`set_hidden(true)`) 인사는 버리고, 다음
+  잠금 해제에 평소처럼 깬다. 손에 들린 펫에게는 시작하지 않는다.
+- **흔든 뒤 0.8초는 걷지 않는다** — 깨고 나서 서 있는 시간과 같은 값.
+- 무작위 수를 뽑지 않으므로 녹화 세션의 재현에는 닿지 않는다. 테스트는 `pet_runtime/greeting_tests.rs`, `moments.rs`.
+
 ## 4. 흐름 B — 커서가 다가올 때
 
 거리 판정은 `PointerInteractionConfiguration` 기본값 기준이다.

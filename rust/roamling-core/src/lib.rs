@@ -24,6 +24,7 @@ pub mod ffi;
 pub mod focus_activity;
 pub mod interest;
 pub mod geometry;
+pub mod moments;
 pub mod movement;
 pub mod pet_image;
 pub mod pet_runtime;

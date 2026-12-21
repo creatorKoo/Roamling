@@ -142,6 +142,20 @@ fn interaction_out(answer: crate::pet_runtime::InteractionOutput) -> FfiInteract
     }
 }
 
+/// Whether friends back from behind the lock get the morning greeting (R32):
+/// locked at least four hours, unlocked between four and noon local time, and
+/// not greeted yet on `today` -- any day count that turns at local midnight.
+/// The shell keeps the last day it greeted and saves `today` when it does.
+#[uniffi::export]
+pub fn morning_greeting_due(
+    locked_seconds: f64,
+    local_hour: u8,
+    today: i64,
+    last_greeted_day: Option<i64>,
+) -> bool {
+    crate::moments::morning_greeting_due(locked_seconds, local_hour, today, last_greeted_day)
+}
+
 /// Everything the pet decides, in one object. The shell around it keeps only
 /// the parts that are not decisions: the timer, the defaults, the diagnostics
 /// file, the agent subscriptions and the sprite sheet.
@@ -205,6 +219,13 @@ impl PetLoop {
         } else {
             RoamingStyle::Desktop
         });
+    }
+
+    /// A phone's morning greeting (R32): found asleep, gets up, waves once.
+    /// `order` is the friend's place among those out, so they get up one after
+    /// another. Ask `morning_greeting_due` first; no desktop shell calls this.
+    pub fn greet_morning(&self, now: f64, order: u32) {
+        self.inner.lock().unwrap().greet_morning(now, order);
     }
 
     pub fn set_flags(&self, roaming: bool, avoidance: bool, interactions: bool) {

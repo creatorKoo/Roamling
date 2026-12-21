@@ -18,11 +18,14 @@
 //! platform's answer in between.
 
 mod evade;
+mod greeting;
 mod holding;
 mod names;
 mod rest;
 mod roaming;
 
+#[cfg(test)]
+mod greeting_tests;
 #[cfg(test)]
 mod hidden_tests;
 #[cfg(test)]
@@ -271,6 +274,8 @@ pub struct PetRuntime {
     rest_retry_at: f64,
     caught_transition_duration: f64,
     dragged_cycle_duration: f64,
+    /// A phone's morning greeting in progress (R32); never set on a desktop.
+    morning: Option<greeting::MorningGreeting>,
 
     diagnostics: Vec<(String, String)>,
     luminance_requests: Vec<LuminanceRequest>,
@@ -327,6 +332,7 @@ impl PetRuntime {
             rest_retry_at: 0.0,
             caught_transition_duration: 0.0,
             dragged_cycle_duration: 0.4,
+            morning: None,
             diagnostics: Vec::new(),
             luminance_requests: Vec::new(),
             persist_position: false,
@@ -398,6 +404,14 @@ impl PetRuntime {
             BehaviorState::LookAtPointer => 1.0 / 16.0,
             BehaviorState::Sleep => 1.0 / 2.0,
             _ => 1.0 / 12.0,
+        };
+        // A morning greeting gets up on time rather than on the next of the
+        // sleeper's slow ticks.
+        let interval = match self.morning {
+            Some(greeting::MorningGreeting::Asleep { until }) => {
+                interval.min((until - now).max(1.0 / 60.0))
+            }
+            _ => interval,
         };
         if self.effects.is_active() { interval.min(1.0 / 30.0) } else { interval }
     }
@@ -504,6 +518,9 @@ impl PetRuntime {
         if hidden {
             self.effects.clear();
             self.approach_hold_until = 0.0;
+            // Locked again before it got up: it stays curled, and the next
+            // unlock wakes it the ordinary way, without a second wave.
+            self.morning = None;
             self.luminance_requests.clear();
         }
     }
@@ -601,6 +618,7 @@ impl PetRuntime {
         self.persist_position = false;
 
         self.behavior.handle(BehaviorInput::Tick, now);
+        self.update_morning_greeting(now);
         let effects = self
             .activity
             .expire_states(self.cannot_react(), now);
@@ -630,7 +648,12 @@ impl PetRuntime {
         let delta_time = swift_min(swift_max(now - self.last_tick_at.unwrap_or(now), 0.0), 0.1);
         self.last_tick_at = Some(now);
 
-        if input.user_idle_duration < 0.8 && self.behavior.state().is_resting() {
+        // The morning greeting is found asleep although the unlock that
+        // brought it back is fresh input; it gets up on its own time.
+        if input.user_idle_duration < 0.8
+            && self.behavior.state().is_resting()
+            && !self.is_morning_asleep()
+        {
             self.cancel_rest_for_activity(now);
         }
         if self.behavior.state().is_held() && !input.primary_button_down {
