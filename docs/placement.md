@@ -259,6 +259,11 @@ flowchart LR
 7번으로 다시 출발시킨다. 런타임은 `Sad`를 입은 동안 그 출발을 실행하지 않고, director는 같은 답을 매 tick 되풀이하므로
 끝나는 tick에 걷는다. 4 · 4' · 5번은 기다리지 않는다 — 응시에 양보하지 않는 것과 같은 셋이다. 흐름은 `docs/behavior-flow.md` §5.
 
+**화면에서 사라진 목적지는 버린다 (2026-12-23, B13).** 화면 구성이 바뀌면 `PetRuntime::handle_display_change`가
+`PlacementDirector::forget_travel_off`를 부른다. 걷던 목적지가 남은 화면 어디에도 안 들어가면 그 이동을 버리고, 다음 tick이
+3번으로 남은 화면에서 다시 고른다. 재검토에는 맡길 수 없다 — 창 위치도 바뀌기 전 것이라 `watchesRegion`이 참으로 나온다.
+아직 들어가는 목적지는 그대로 둔다: Windows는 펫이 배율이 다른 모니터로 넘어갈 때도 같은 함수를 부른다(`WM_DPICHANGED`).
+
 떠날 이유는 있는데 정규 좌석이 없을 때의 fallback, 순서대로:
 
 - a. clearance 밖 정규 좌석이 있고 `accepts`가 받으면 거기로.

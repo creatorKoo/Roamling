@@ -41,6 +41,8 @@ mod restart_tests;
 #[cfg(test)]
 mod roaming_style_tests;
 #[cfg(test)]
+mod unplugged_tests;
+#[cfg(test)]
 mod walk_cut_short_tests;
 
 use names::{describe, proximity_name, state_name};
@@ -604,6 +606,7 @@ impl PetRuntime {
         let clamped = self.world.clamp(carried_position, self.object_size);
         self.is_evade_transitioning = false;
         self.abandon_walk(true, now);
+        self.placement.forget_travel_off(&self.world, self.object_size);
         self.movement.teleport(clamped, true);
         self.next_wander_at = now + 1.0;
         clamped

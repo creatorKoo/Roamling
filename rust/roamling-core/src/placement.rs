@@ -426,6 +426,23 @@ impl PlacementDirector {
         self.carried = PlacementIntent::Hold;
     }
 
+    /// Lets go of a trip whose seat is not on the desk any more, so the next
+    /// `decide` plans again over the displays that are left. The review does
+    /// not catch this one: the window's region dates from the same desk as the
+    /// seat, so off the desk the two still look right for each other. A seat
+    /// that still fits is kept, because Windows also reports a change when the
+    /// pet walks onto a display with another scale.
+    pub fn forget_travel_off(&mut self, world: &DesktopWorldSnapshot, object_size: WorldSize) {
+        let is_gone = self.travel.as_ref().is_some_and(|travel| {
+            let seat = travel.destination.point;
+            world.clamp(seat, object_size) != seat
+        });
+        if is_gone {
+            self.travel = Option::None;
+            self.carried = PlacementIntent::Hold;
+        }
+    }
+
     fn verdict(&mut self, situation: &PetSituation) -> PlacementIntent {
         let (Some(source_id), Some(hint)) = (
             situation.activity_source_id.as_ref(),
