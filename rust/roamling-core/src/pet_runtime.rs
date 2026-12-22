@@ -25,6 +25,8 @@ mod rest;
 mod roaming;
 
 #[cfg(test)]
+mod avoidance_off_tests;
+#[cfg(test)]
 mod greeting_tests;
 #[cfg(test)]
 mod hidden_tests;
@@ -881,6 +883,16 @@ impl PetRuntime {
                     }
                 }
             } else {
+                // With avoidance off this is the only branch left to end what
+                // the cursor started: an escape has nothing to escape from any
+                // more, and a glance is over once the hand has gone.
+                if !self.is_pointer_avoidance_enabled
+                    && (self.behavior.state() == BehaviorState::EvadePointer
+                        || decision.proximity == PointerProximity::Far)
+                {
+                    self.behavior
+                        .handle(BehaviorInput::Pointer(PointerProximity::Far), now);
+                }
                 wore_arrival_reaction = self.apply_intent(&intent, now, delta_time);
             }
 
