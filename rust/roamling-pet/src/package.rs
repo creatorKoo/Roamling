@@ -711,9 +711,8 @@ mod tests {
 
     /// A whole package, written to a temp folder and read back.
     ///
-    /// The sheets are the shipped mochi-v3 ones, which are byte for byte the
-    /// files in `~/.codex/pets/mochi-v3` -- so this exercises the real contract
-    /// rather than a stand-in: a v1 nine-row package with a `roamling.json`
+    /// The sheets are the shipped built-in ones, so this exercises the real
+    /// contract rather than a stand-in: a v1 nine-row package with a `roamling.json`
     /// carrying an extension sheet, behaviour mappings and extra tracks.
     #[test]
     fn a_written_package_loads_back_whole() {
@@ -738,11 +737,11 @@ mod tests {
             br#"{
                 "schemaVersion": 1,
                 "spritesheetPath": "roamling.webp",
-                "frame": {"columns": 8, "rows": 3},
+                "frame": {"columns": 8, "rows": 5},
                 "behaviors": {"sleep": "sleeping"},
                 "animations": {
                     "sleeping": {"frames": [72, 73, 74], "fps": 1.5},
-                    "reaches past the extension": {"frames": [96]}
+                    "reaches past the extension": {"frames": [112]}
                 }
             }"#,
         )
@@ -756,7 +755,7 @@ mod tests {
         let loaded = load(&package).expect("the package did not load");
         assert_eq!(loaded.asset.columns, 8);
         assert_eq!(loaded.asset.rows, 9);
-        assert_eq!(loaded.asset.extension_rows, 3);
+        assert_eq!(loaded.asset.extension_rows, 5);
         assert_eq!(
             loaded.asset.behavior_mappings.get("sleep").map(String::as_str),
             Some("sleeping")
@@ -771,7 +770,7 @@ mod tests {
             .expect("frame 72 is the extension sheet's first cell");
         assert!(matches!(rect.sheet, crate::Sheet::Extension));
         assert_eq!((rect.x, rect.y), (0, 0));
-        // 96 is past 72 + 24, so it is out of range and only costs its own
+        // 112 is past 72 + 40, so it is out of range and only costs its own
         // track -- the pet still loaded.
         assert!(!loaded.asset.tracks.contains_key("reaches past the extension"));
         assert_eq!(loaded.warnings.len(), 1, "{:?}", loaded.warnings);

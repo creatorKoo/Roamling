@@ -221,7 +221,7 @@ enum RustCore {
     ]
     private static let reactionOrder: [CompanionReaction] = [
         .glance, .observe, .spark, .work, .paw,
-        .smallCelebrate, .largeCelebrate, .sad, .calm
+        .smallCelebrate, .largeCelebrate, .sad, .calm, .greet
     ]
 
     static func activityEvent(_ event: CompanionEvent) -> FfiActivityEvent {
@@ -590,7 +590,7 @@ public extension RustCoreTestBridge {
 public let behaviorStateOrder: [BehaviorState] = [
     .idle, .wander, .lookAtPointer, .evadePointer, .caught, .dragged, .dropped,
     .sit, .findSleepSpot, .sleep, .wake, .stretch, .travelToInterest, .observe,
-    .spark, .work, .waitingForUser, .celebrate, .sad
+    .spark, .work, .waitingForUser, .celebrate, .sad, .greet
 ]
 
 private let pointerProximityOrder: [PointerProximity] = [
@@ -1131,6 +1131,15 @@ public final class RustPetLoop {
         handle.setAnimationDurations(caught: caught, dragged: dragged)
     }
 
+    /// The core decides how long the state holds; see `set_celebrate_track`.
+    public func setCelebrateTrack(name: String, seconds: TimeInterval) {
+        handle.setCelebrateTrack(name: name, seconds: seconds)
+    }
+
+    public func setGreetTrack(name: String, seconds: TimeInterval) {
+        handle.setGreetTrack(name: name, seconds: seconds)
+    }
+
     public func setPosition(_ position: WorldPoint) {
         handle.setPosition(x: position.x, y: position.y)
     }
@@ -1331,5 +1340,6 @@ extension RustCore {
 /// The wire order for `PetCapability`, pinned by a test against `allCases`.
 let petCapabilityOrder: [PetCapability] = [
     .idle, .moveLeft, .moveRight, .sit, .sleep, .work, .observe, .gaze,
-    .paw, .spark, .celebrate, .fail, .stretch, .caught, .dragged, .landing
+    .paw, .spark, .celebrate, .fail, .stretch, .caught, .dragged, .landing,
+    .greet
 ]

@@ -290,10 +290,10 @@ func focusActivityLogicTests() -> [LogicTest] {
                 // the sitting used to arrive first and take the wave back.
                 scene.platform.window.frontmost = "com.example.browser"
                 let leaving = scene.run(seconds: 12) { _, recording in
-                    recording.worn.contains(.celebrate)
+                    recording.worn.contains(.greet)
                 }
                 try expect(
-                    leaving.worn.contains(.celebrate),
+                    leaving.worn.contains(.greet),
                     "the wave was lost to the nap; it wore \(leaving.worn)"
                 )
                 scene.run(seconds: 2)
@@ -344,10 +344,10 @@ func focusActivityLogicTests() -> [LogicTest] {
                 // the pet waves -- where it is, not after a walk back.
                 scene.platform.window.frontmost = "com.example.browser"
                 let leaving = scene.run(seconds: 12) { _, recording in
-                    recording.worn.contains(.celebrate)
+                    recording.worn.contains(.greet)
                 }
                 try expect(
-                    leaving.worn.contains(.celebrate),
+                    leaving.worn.contains(.greet),
                     "no wave on the way out of a seat given back; it wore \(leaving.worn)"
                 )
                 try expect(!leaving.walked, "the pet walked back to the editor to wave")
@@ -376,7 +376,7 @@ func focusActivityLogicTests() -> [LogicTest] {
                 scene.platform.window.frontmost = "com.example.browser"
                 let leaving = scene.run(seconds: 12)
                 try expect(
-                    !leaving.worn.contains(.celebrate),
+                    !leaving.worn.contains(.greet),
                     "the pet waved for the editor beside a working agent: \(leaving.worn)"
                 )
                 try expect(!leaving.walked, "the wave took the pet from the agent: \(leaving.worn)")

@@ -1,5 +1,11 @@
 {
   "_note": "Mochi v3 row approvals. The only record of what the user has accepted. Do not re-propose a rejected candidate without asking.",
+  "_redraw": {
+    "status": "approved",
+    "approved_at": "2026-12-22",
+    "change": "every cell redrawn from geometry by draw_mochi.py, which is kept out of this repository; the row entries below are the v3 drawing these poses were taken from",
+    "notes": "User approved all 88 cells after five rounds, asking in turn for the old poses with only the lines smoother, more cheer frames, a kneading that presses rather than nods, small cat paws, a sad row whose body keeps its size, more detail, and soft toes. The quotes are in docs/requests.md R34. New since v3: a one-pawed wave at 84-87, which a goodbye plays, and an eight-frame cheer at 96-103 that a finished turn plays for 1.2s. A first draft with newly invented poses was turned down as less cute; do not propose new poses for these rows without asking."
+  },
   "_palette": {
     "status": "approved",
     "approved_at": "2026-08-31",
@@ -78,6 +84,7 @@
     "status": "approved",
     "approved_at": "2026-08-31",
     "candidate": "generated/sleeping-v1.png, frames 0 1 3",
+    "redrawn": "2026-12-22, the curl behind the head at 80 percent; the user found the sleeping body too big. Approved the same day. The sizes in the notes are the earlier drawing's.",
     "change": "new row -- the pet had been sleeping in its seated waiting pose",
     "notes": "User approved the three-frame cut. Curled on the ground at 158x105 against the seated 123x148, so a sleeping pet finally looks unlike a waiting one -- which is why the row exists. Area lands within 2% of idle's, meaning it reads as the same animal at the same size. The generated fourth frame was dropped: it was 11% larger in area and 4px higher, so the whole cat inflated rather than a back rising, and this loop can run for many minutes. The remaining three breathe within 1%. Extension rows have no fixed frame count, so three is not a deviation."
   },
@@ -99,6 +106,7 @@
     "status": "approved",
     "approved_at": "2026-09-01",
     "candidate": "generated/stretch-c2.png (candidate D), one speck cleared",
+    "redrawn": "2026-12-22, fourteen frames at 88-95 and 104-109, still 2.6 seconds; approved the same day. The user had approved the redrawn sheet except for this row, which they called a little awkward. The notes below are about the eight-frame drawing.",
     "change": "new row -- waking had played the idle row for 1.7 seconds",
     "notes": "User approved candidate D, the eight-frame version, after asking for more frames. This row joins two others: it starts from sleeping's curl and lands on idle's seat, and both ends had to match. Eight frames rather than four because four stepped -- measured as silhouette change between consecutive frames, four-frame candidates ran 66% and 80% on average against D's 38%. Area was tried first as the smoothness measure and was misleading: it made the roughest candidate look smoothest, because a curled cat and a standing cat cover similar area while looking nothing alike. Whiskers are black on all eight; the first attempt came back with them drawn cream or missing entirely, and a reprompt naming the failure fixed it. Two limits remain and were accepted: the curl is 15% smaller in area than the seat where the two reference poses are within 1%, and the f4-f5 release is a 70% step where the rest run 18-41%. wake and stretch are one capability and the player only restarts on a capability change, so all eight run straight through both states. Placed at 88-95, which took the extension sheet to a third row."
   }

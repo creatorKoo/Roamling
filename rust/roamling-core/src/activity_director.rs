@@ -374,7 +374,7 @@ impl ActivityDirector {
         if is_resting {
             let goodbye_is_waiting = self.state_transitions.values().any(|transition| {
                 reaction_for(transition.source_type, transition)
-                    == Some(CompanionReaction::SmallCelebrate)
+                    == Some(CompanionReaction::Greet)
             });
             if goodbye_is_waiting {
                 effects.push(ActivityEffect::CancelRest);
@@ -1120,7 +1120,7 @@ mod tests {
         assert_eq!(director.active_source_id(), Some(HWP));
 
         let goodbye = director.declare_state(state(SourceLevel::Away, None), false, 101.5);
-        assert_eq!(reactions(&goodbye), [CompanionReaction::SmallCelebrate]);
+        assert_eq!(reactions(&goodbye), [CompanionReaction::Greet]);
         assert_eq!(director.active_source_id(), None);
     }
 

@@ -167,7 +167,7 @@ pub fn reaction_for(
     match source_type {
         ActivitySourceType::System => match transition.milestone {
             Some(Milestone::SittingStarted) => Some(CompanionReaction::Spark),
-            Some(Milestone::SittingEnded) => Some(CompanionReaction::SmallCelebrate),
+            Some(Milestone::SittingEnded) => Some(CompanionReaction::Greet),
             None => match transition.to {
                 SourceLevel::Active => Some(CompanionReaction::Work),
                 SourceLevel::Paused => Some(CompanionReaction::Paw),
@@ -407,7 +407,7 @@ mod tests {
         );
         assert_eq!(
             reaction_for(ActivitySourceType::System, &ended),
-            Some(CompanionReaction::SmallCelebrate)
+            Some(CompanionReaction::Greet)
         );
 
         let away = sample_transition(ActivitySourceType::System, SourceLevel::Away, None);

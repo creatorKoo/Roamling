@@ -24,7 +24,7 @@ const PROXIMITIES: [PointerProximity; 5] = [
     PointerProximity::Catchable,
 ];
 
-pub(super) const REACTIONS: [CompanionReaction; 9] = [
+pub(super) const REACTIONS: [CompanionReaction; 10] = [
     CompanionReaction::Glance,
     CompanionReaction::Observe,
     CompanionReaction::Spark,
@@ -34,6 +34,7 @@ pub(super) const REACTIONS: [CompanionReaction; 9] = [
     CompanionReaction::LargeCelebrate,
     CompanionReaction::Sad,
     CompanionReaction::Calm,
+    CompanionReaction::Greet,
 ];
 
 #[derive(uniffi::Record)]

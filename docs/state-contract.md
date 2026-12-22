@@ -120,6 +120,7 @@ resolver는 이 선언에서 후보를 **생성한다.** 손으로 쓴 이름 �
 | `stretch` | `.motion(.idle)` | | 같음 |
 | `caught` | `.meaning(.paw)` | 올려다보는 자세 | 같음 |
 | `dragged` | `.meaning(.caught)` | | 같음 |
+| `greet` (2026-12-22 신설) | `.meaning(.celebrate)` | 만남과 헤어짐 — L0의 `waving`은 완료 신호라 차지하지 않고 빌린다 | 없음 |
 
 바뀐 건 다섯이고 그중 둘은 신설이다. 설치된 `mochi-v2`에서의 결과.
 
@@ -177,6 +178,11 @@ L0가 이미 분류를 갖고 있다(`main.zig:1955`).
 **어떤 Petdex 펫을 가져와도 제작자가 의도한 대로 보여야 하고, 그건 시계가 맞을 때만
 참이다.** steady 상태는 양쪽 다 타이머가 없으므로 패키지가 루프 길이를 마음대로 정해도
 되고, Roamling은 그대로 재생한다.
+
+2026-12-22의 1.2초 만세(R34)는 이 규칙을 어기지 않는다. 늘어나는 것은 **자기 `celebrate` 트랙을 그린 펫뿐**이고
+기다리는 길이는 그 트랙의 길이다(최대 `timing::FULL_CELEBRATE`). Petdex의 `waving`으로 답하는 펫은 0.70초
+그대로다 — 규칙은 `PetRuntime::set_celebrate_track`에 있고 테스트 `a_borrowed_wave_keeps_the_petdex_length`가 본다.
+손 흔들기(`greet`)의 길이도 같은 규칙이다(`set_greet_track`).
 
 `dropped`도 같은 이유로 0.84초다. `landing` 그림이 없는 펫은 점프 행을 빌리는데, 다른
 길이를 주면 공중에서 잘린다.
@@ -278,7 +284,8 @@ L0가 이미 분류를 갖고 있다(`main.zig:1955`).
 내장 마스코트는 `waving` 행이 없거나(7행 레이아웃) 대기 자세에서 합성된 것이라, 완료
 동작을 Roamling 자기 이름인 `celebrate` 트랙으로 authored 해 뒀다. `authoredNames`가
 Petdex 행보다 먼저 조회되므로 뜻을 왜곡하지 않고 이긴다. 9행짜리 내장 Mochi는 진짜 wave
-행이 있으므로 그 행으로 완료를 그린다.
+행이 있어 그 행으로 완료를 그리다가, 2026-12-22부터 같은 뜻의 더 긴 만세를 확장 시트의
+`celebrate`로 authored 한다(R34).
 
 ## 9. 이 계약이 낳은 것 — 닫힘 (2026-09-01)
 

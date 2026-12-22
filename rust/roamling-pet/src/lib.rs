@@ -3,7 +3,7 @@
 
 //! Sprite sheets as bytes, and the built-in mascot built out of them.
 //!
-//! Ported from Swift's `RoamlingPet`. Only the shipped `mochi-v3` path is here
+//! Ported from Swift's `RoamlingPet`. Only the shipped sheets' path is here
 //! -- the older authored sheets and the pose-derived emergency fallback stay in
 //! Swift until something needs them. `docs/history/windows.md`, W4.
 //!
@@ -113,12 +113,13 @@ const CELL_WIDTH: usize = 192;
 const CELL_HEIGHT: usize = 208;
 const COLUMNS: usize = 8;
 const STANDARD_ROWS: usize = 9;
-const EXTENSION_ROWS: usize = 3;
+const EXTENSION_ROWS: usize = 5;
 /// Where Mochi already is, measured over every drawn cell of the shipped
 
-// The shipped `mochi-v3` package, byte for byte the same files as
-// `~/.codex/pets/mochi-v3`. Compiled in rather than read from disk: the
-// built-in mascot has to exist even when nothing else does.
+// Drawn by a script that is not published (R34, 2026-12-22). They replaced the
+// `mochi-v3` package's sheets, so a `~/.codex/pets/mochi-v3` still wears the old
+// drawing. Compiled in rather than read from disk: the built-in mascot has to
+// exist even when nothing else does.
 pub(crate) const STANDARD: &[u8] =
     include_bytes!("../../../Sources/RoamlingPet/Resources/BuiltInPets/mochi-standard-atlas.webp");
 pub(crate) const EXTENSION: &[u8] =
@@ -194,14 +195,42 @@ pub const fn built_in_mochi_palette() -> Palette {
     BUILT_IN_PALETTE
 }
 
-/// Eight frames that last as long as `wake` and the runtime's stretch put
-/// together (0.7 s + 1.9 s). The extra time is spent where a stretch spends
-/// it, held at full length on the fourth and fifth frames, rather than spread
-/// over a getting-up that would only look slow.
-fn stretching_frames(start: usize) -> Vec<(usize, f64)> {
-    [0.212, 0.212, 0.212, 0.500, 0.700, 0.300, 0.232, 0.232]
+/// Waking up, for as long as `wake` and the runtime's stretch put together
+/// (0.7 s + 1.9 s): eyes opening in the curl, the rump going up, the stretch
+/// held at full length, then standing, sitting and a blink. Fourteen cells in
+/// two rows of the extension sheet, and the seat it ends on is `idle`'s own.
+fn stretching_frames(first: usize, second: usize) -> Vec<(usize, f64)> {
+    let mut frames: Vec<(usize, f64)> = [0.20, 0.24, 0.20, 0.12, 0.12, 0.12, 0.38, 0.30]
         .iter()
         .enumerate()
+        .map(|(offset, duration)| (first + offset, *duration))
+        .collect();
+    frames.extend(
+        [0.14, 0.14, 0.18, 0.14, 0.12, 0.08]
+            .iter()
+            .enumerate()
+            .map(|(offset, duration)| (second + offset, *duration)),
+    );
+    frames.push((0, 0.12));
+    frames
+}
+
+/// The two-pawed cheer, 1.2 s over eight cells: up, two sways at the top, down.
+/// `timing::FULL_CELEBRATE` is this track's length.
+fn cheering_frames(start: usize) -> Vec<(usize, f64)> {
+    [(0, 0.09), (1, 0.09), (2, 0.07), (3, 0.12), (4, 0.15), (5, 0.15), (4, 0.15), (5, 0.15),
+        (6, 0.09), (7, 0.14)]
+        .iter()
+        .map(|(offset, duration)| (start + offset, *duration))
+        .collect()
+}
+
+/// One paw up, waved from side to side three times, 1.2 s over four cells. A
+/// hello or a goodbye; a finished turn gets the two-pawed cheer.
+fn greeting_frames(start: usize) -> Vec<(usize, f64)> {
+    [(0, 0.12), (1, 0.14), (2, 0.06), (3, 0.14), (2, 0.06), (1, 0.14), (2, 0.06), (3, 0.14), (2, 0.06),
+        (1, 0.14), (0, 0.14)]
+        .iter()
         .map(|(offset, duration)| (start + offset, *duration))
         .collect()
 }
@@ -245,9 +274,9 @@ fn built_in_mochi_from_images(atlas: PetImage, extension_sheet: PetImage) -> Pet
     let mut tracks = standard_tracks(COLUMNS);
     let jump_row = 4 * COLUMNS;
 
-    // A finished turn waves, and this sheet authors that row, so `.celebrate`
-    // resolves straight to `waving` with nothing written out here. `jumping` is
-    // left alone -- it opens a turn rather than closing one.
+    // A finished turn waves. The Petdex `waving` row is authored here for that,
+    // and the extension sheet's longer `celebrate` answers ahead of it below.
+    // `jumping` is left alone -- it opens a turn rather than closing one.
     tracks.insert(
         "idle".into(),
         track(
@@ -316,11 +345,19 @@ fn built_in_mochi_from_images(atlas: PetImage, extension_sheet: PetImage) -> Pet
             track("sitting", &range(base + COLUMNS, 4, 0.600), false),
         );
         // `wake` and `stretch` are one capability, and the player only restarts
-        // a track when the capability changes, so these eight run straight
+        // a track when the capability changes, so this runs straight
         // through both states rather than replaying the first half.
         tracks.insert(
             "stretching".into(),
-            track("stretching", &stretching_frames(base + COLUMNS * 2), false),
+            track("stretching", &stretching_frames(base + COLUMNS * 2, base + COLUMNS * 4), false),
+        );
+        tracks.insert(
+            "greeting".into(),
+            track("greeting", &greeting_frames(base + COLUMNS + 4), false),
+        );
+        tracks.insert(
+            "celebrate".into(),
+            track("celebrate", &cheering_frames(base + COLUMNS * 3), false),
         );
 
         for (behavior, name) in [
@@ -329,6 +366,8 @@ fn built_in_mochi_from_images(atlas: PetImage, extension_sheet: PetImage) -> Pet
             ("caught", "caught"),
             ("sit", "sitting"),
             ("stretch", "stretching"),
+            ("celebrate", "celebrate"),
+            ("greet", "greeting"),
         ] {
             behavior_mappings.insert(behavior.to_string(), name.to_string());
         }
@@ -390,8 +429,72 @@ mod tests {
         assert_eq!(pet.state(), BehaviorState::WaitingForUser);
     }
 
-    /// The sheets are a contract, not just data: `docs/history/windows.md` and
-    /// `CLAUDE.md` both pin 8 columns by 9 and 3 rows at 192x208.
+    /// A hello and a goodbye are the one paw, never the cheer, and the state
+    /// lasts exactly as long as it. Ssal has no wave of his own and borrows.
+    #[test]
+    fn the_wave_and_the_state_that_plays_it_are_the_same_length() {
+        use roamling_core::source_state::{Milestone, SourceLevel, StateDeclaration};
+        use roamling_core::{timing, ActivitySourceType, AnimationResolver, BehaviorState, PetCapability,
+            PetRuntime, RuntimeTuning, WorldPoint};
+        for (asset, name, expected) in [
+            (built_in_mochi().unwrap(), "greeting", timing::FULL_CELEBRATE),
+            (package::built_in_ssal().unwrap().asset, "waving", timing::CELEBRATE),
+        ] {
+            let resolver =
+                AnimationResolver::new(asset.tracks.clone(), asset.behavior_mappings.clone());
+            let track = resolver.resolve(PetCapability::Greet).expect("a wave");
+            assert_eq!(track.name, name);
+            assert!((track.duration() - expected).abs() < 1e-9, "{name} {}", track.duration());
+            assert!(!track.loops);
+            let mut pet = PetRuntime::new(WorldPoint::new(500.0, 400.0), RuntimeTuning::default(), 7);
+            pet.set_celebrate_track("celebrate", 1.0);
+            pet.set_greet_track(&track.name, track.duration());
+            for (now, level, milestone) in [
+                (103.0, SourceLevel::Beside, None),
+                (104.0, SourceLevel::Away, Some(Milestone::SittingEnded)),
+            ] {
+                pet.declare_state(StateDeclaration { source_id: "app:work".into(), level, milestone, hint: None,
+                    source_type: ActivitySourceType::System, focused: true }, now);
+            }
+            assert_eq!(pet.state(), BehaviorState::Greet);
+            pet.begin_tick(104.0 + expected - 1e-6);
+            assert_eq!(pet.state(), BehaviorState::Greet, "{name} was cut short");
+            pet.begin_tick(104.0 + expected + 1e-6);
+            assert_eq!(pet.state(), BehaviorState::Idle, "{name} was held on");
+        }
+    }
+
+    /// The state is held for as long as the cheer lasts, so the last frame is
+    /// the one it leaves on, and Ssal -- who answers with the Petdex row -- is
+    /// left at Petdex's length.
+    #[test]
+    fn the_cheer_and_the_state_that_plays_it_are_the_same_length() {
+        use roamling_core::{timing, AnimationResolver, BehaviorState, CompanionEvent,
+            CompanionEventKind, PetCapability, PetRuntime, RuntimeTuning, WorldPoint};
+        for (asset, name, expected) in [
+            (built_in_mochi().unwrap(), "celebrate", timing::FULL_CELEBRATE),
+            (package::built_in_ssal().unwrap().asset, "waving", timing::CELEBRATE),
+        ] {
+            let resolver =
+                AnimationResolver::new(asset.tracks.clone(), asset.behavior_mappings.clone());
+            let track = resolver.resolve(PetCapability::Celebrate).expect("a cheer");
+            assert_eq!(track.name, name);
+            assert!((track.duration() - expected).abs() < 1e-9, "{name} {}", track.duration());
+            assert!(!track.loops);
+            let mut pet = PetRuntime::new(WorldPoint::new(500.0, 400.0), RuntimeTuning::default(), 7);
+            pet.set_celebrate_track(&track.name, track.duration());
+            pet.handle_activity_event(CompanionEvent::new("done", "codex:turn", 104.0,
+                CompanionEventKind::Achievement, 1.0, None), 104.0);
+            assert_eq!(pet.state(), BehaviorState::Celebrate);
+            pet.begin_tick(104.0 + expected - 1e-6);
+            assert_eq!(pet.state(), BehaviorState::Celebrate, "{name} was cut short");
+            pet.begin_tick(104.0 + expected + 1e-6);
+            assert_eq!(pet.state(), BehaviorState::Idle, "{name} was held on");
+        }
+    }
+
+    /// The sheets are a contract, not just data: `docs/art/mochi-sheet.md` and
+    /// `CLAUDE.md` both pin 8 columns by 9 and 5 rows at 192x208.
     #[test]
     fn the_shipped_sheets_are_the_shape_the_tracks_assume() {
         let asset = built_in_mochi().expect("the built-in mascot has to decode");
@@ -402,7 +505,7 @@ mod tests {
             .as_ref()
             .expect("the extension sheet ships too");
         assert_eq!(extension.width, 8 * 192);
-        assert_eq!(extension.height, 3 * 208);
+        assert_eq!(extension.height, 5 * 208);
     }
 
     // There used to be a test here asserting the pinned palette equalled a
@@ -428,18 +531,19 @@ mod tests {
 
     /// The region split is the whole argument, so it gets a number to defend.
     ///
-    /// Marking and body were measured in `output/palette-answers/region_identity.py`
-    /// over the drawn cells of the standard sheet: 242,663 and 228,117.
+    /// Measured again when the sheets were redrawn (2026-12-22, R34): marking
+    /// 232,056, body 269,963, eyes 26,107. Sorting the drawn pixels by lightness
+    /// alone, outside this code, comes close: 237,096 dark and 272,260 light.
+    /// The first sheet read 242,663, 228,117 and 21,051.
     ///
-    /// The eye figure is 21,051 -- 51 of 57 cells finding a pair at about 400px
-    /// each. It is worth a band in both directions. Far below and ring detection
-    /// has broken. Far above and the false blobs are back: taking every ring at
+    /// The eye figure is worth a band in both directions. Far below and ring
+    /// detection has broken. Far above and the false blobs are back: taking every ring at
     /// face value instead of the best pair put 514px of tail into the landing
     /// animation's last frame and 931px into the jump's, which is how this was
     /// found. Neither failure shows up in a render test.
     ///
-    /// It was 30,529 until the growth was stopped from leaving the eye, in two
-    /// steps. First the eyelid and the socket shading round the eye, brown like
+    /// On the first sheet it was 30,529 until the growth was stopped from
+    /// leaving the eye, in two steps. First the eyelid and the socket shading round the eye, brown like
     /// the iris, which is why lightness had let them in. Then the fur beside the
     /// eye, which three steps of growth could reach by walking round the outside
     /// of the rim. Nobody could see either while eyes stayed brown; a black cat
@@ -450,15 +554,15 @@ mod tests {
         let map = standard.region_map((CELL_WIDTH, CELL_HEIGHT));
         let (marking, body, eye) = (map.marking_pixels(), map.body_pixels(), map.eye_pixels());
         assert!(
-            (230_000..250_000).contains(&marking),
+            (222_000..242_000).contains(&marking),
             "marking pixels moved a long way from the measurement: {marking}"
         );
         assert!(
-            (215_000..240_000).contains(&body),
+            (260_000..280_000).contains(&body),
             "body pixels moved a long way from the measurement: {body}"
         );
         assert!(
-            (20_000..22_500).contains(&eye),
+            (25_000..27_500).contains(&eye),
             "eye pixels left the measured band: {eye}"
         );
     }

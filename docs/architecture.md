@@ -294,6 +294,7 @@ sleep      -> sleeping -> (sit) -> idle
 work       -> working / typing -> running -> idle
 observe    -> observe -> review -> idle
 celebrate  -> celebrate -> waving -> idle
+greet      -> greeting -> (celebrate) waving -> idle
 spark      -> spark -> jumping -> idle
 landing    -> landing -> (spark) jumping -> idle
 gaze       -> gaze / watching -> idle
@@ -302,7 +303,9 @@ caught     -> caught -> (paw) waiting -> idle
 
 `celebrate`가 `waving`을 집는 것이 핵심이다. Petdex에서 `jumping`은 턴이 **시작**될 때
 재생되는 행이고 완료 신호는 `waving`이다. 이름이 비슷해 보인다는 이유로 `jumping`을 먼저
-두었던 동안, Roamling은 규격대로 그려진 모든 펫에서 완료 축하에 시작 그림을 썼다.
+두었던 동안, Roamling은 규격대로 그려진 모든 펫에서 완료 축하에 시작 그림을 썼다. 내장 보리는
+첫 후보인 자기 `celebrate` 트랙(확장 시트의 1.2초 만세)으로 답한다. 작별과 아침 인사는 완료가 아니라서
+`greet`로 따로 나가고, 한 발 그림이 없는 펫에서는 `celebrate`를 빌린다.
 
 v2 pointer look은 0°=up, 90°=right인 16방향 frame으로 quantize한다. deadzone에서는
 idle을 사용한다. v1 pet은 look row가 없어도 idle/review fallback으로 정상 동작한다.

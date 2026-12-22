@@ -36,9 +36,10 @@ pub enum BehaviorState {
     WaitingForUser,
     Celebrate,
     Sad,
+    Greet,
 }
 
-pub const BEHAVIOR_STATES: [BehaviorState; 19] = [
+pub const BEHAVIOR_STATES: [BehaviorState; 20] = [
     BehaviorState::Idle,
     BehaviorState::Wander,
     BehaviorState::LookAtPointer,
@@ -58,6 +59,7 @@ pub const BEHAVIOR_STATES: [BehaviorState; 19] = [
     BehaviorState::WaitingForUser,
     BehaviorState::Celebrate,
     BehaviorState::Sad,
+    BehaviorState::Greet,
 ];
 
 impl BehaviorState {
@@ -100,8 +102,8 @@ impl BehaviorState {
     }
 }
 
-/// How long a transient behavior holds before it hands back. Only `wake` and
-/// `stretch` are Roamling's own numbers; the rest are Petdex's.
+/// How long a transient behavior holds before it hands back. `wake`, `stretch`
+/// and the two `FULL_` lengths are Roamling's own numbers; the rest are Petdex's.
 pub mod timing {
     /// Petdex `jumping`: the turn just started.
     pub const SPARK: f64 = 0.840;
@@ -120,6 +122,11 @@ pub mod timing {
     /// number the Swift original is compared against; this one is matched to
     /// the built-in `stretching` track, which holds the longest pose.
     pub const FULL_STRETCH: f64 = 1.9;
+    /// The longest a pet's own `celebrate` or `greeting` track may hold its
+    /// state, and how long the built-in cheer and wave run. `CELEBRATE` stays
+    /// Petdex's number, and stays the length of both for a pet that answers
+    /// with the `waving` row.
+    pub const FULL_CELEBRATE: f64 = 1.2;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -152,6 +159,8 @@ pub struct BehaviorController {
     state: BehaviorState,
     entered_at: f64,
     stretch_duration: f64,
+    celebrate_duration: f64,
+    greet_duration: f64,
 }
 
 impl Default for BehaviorController {
@@ -162,7 +171,13 @@ impl Default for BehaviorController {
 
 impl BehaviorController {
     pub fn new(state: BehaviorState, entered_at: f64) -> Self {
-        Self { state, entered_at, stretch_duration: timing::STRETCH }
+        Self {
+            state,
+            entered_at,
+            stretch_duration: timing::STRETCH,
+            celebrate_duration: timing::CELEBRATE,
+            greet_duration: timing::CELEBRATE,
+        }
     }
 
     /// The ported length unless a caller says otherwise, so the differential
@@ -170,6 +185,24 @@ impl BehaviorController {
     pub fn with_stretch_duration(mut self, duration: f64) -> Self {
         self.stretch_duration = duration;
         self
+    }
+
+    pub fn celebrate_duration(&self) -> f64 {
+        self.celebrate_duration
+    }
+
+    /// Changes with the pet, unlike the stretch: see
+    /// `PetRuntime::set_celebrate_track`.
+    pub fn set_celebrate_duration(&mut self, duration: f64) {
+        self.celebrate_duration = duration;
+    }
+
+    pub fn greet_duration(&self) -> f64 {
+        self.greet_duration
+    }
+
+    pub fn set_greet_duration(&mut self, duration: f64) {
+        self.greet_duration = duration;
     }
 
     pub fn state(&self) -> BehaviorState {
@@ -251,6 +284,7 @@ impl BehaviorController {
                         | CompanionReaction::LargeCelebrate => BehaviorState::Celebrate,
                         CompanionReaction::Sad => BehaviorState::Sad,
                         CompanionReaction::Calm => BehaviorState::Idle,
+                        CompanionReaction::Greet => BehaviorState::Greet,
                     };
                     self.transition(next, timestamp);
                 }
@@ -303,7 +337,8 @@ impl BehaviorController {
             BehaviorState::Dropped if age >= timing::DROPPED => BehaviorState::Idle,
             BehaviorState::Wake if age >= timing::WAKE => BehaviorState::Stretch,
             BehaviorState::Stretch if age >= self.stretch_duration => BehaviorState::Idle,
-            BehaviorState::Celebrate if age >= timing::CELEBRATE => BehaviorState::Idle,
+            BehaviorState::Celebrate if age >= self.celebrate_duration => BehaviorState::Idle,
+            BehaviorState::Greet if age >= self.greet_duration => BehaviorState::Idle,
             BehaviorState::Sad if age >= timing::SAD => BehaviorState::Idle,
             BehaviorState::Spark if age >= timing::SPARK => BehaviorState::Idle,
             BehaviorState::Observe if age >= timing::OBSERVE => BehaviorState::Idle,

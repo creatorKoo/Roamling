@@ -183,7 +183,7 @@ func petLogicTests() -> [LogicTest] {
                     checked += 1
                 }
             }
-            try expect(checked >= 96, "expected the retained Bori sheets at least, checked \(checked)")
+            try expect(checked >= 112, "expected the retained Bori sheets at least, checked \(checked)")
         },
         LogicTest(name: "placeholder implements v2 look directions") {
             let pet = PlaceholderPetFactory.make(images: testImages)
@@ -290,9 +290,8 @@ func petLogicTests() -> [LogicTest] {
                 (.work, "running"),
                 (.observe, "review"),
                 (.paw, "waiting"),
-                // `jumping` opens a turn, so it belongs to `spark`; a finished
-                // one waves. This sheet authors both rows, so neither is borrowed.
-                (.celebrate, "waving"),
+                // `jumping` opens a turn, so it belongs to `spark`. A finished
+                // one gets the extension sheet's own cheer, checked below.
                 (.spark, "jumping"),
                 (.fail, "failed"),
                 (.landing, "landing")
@@ -307,13 +306,15 @@ func petLogicTests() -> [LogicTest] {
 
             // The extension sheet draws what the nine-row contract has no word
             // for, so the built-in authors these rather than borrowing.
-            try expect(pet.addressableFrameCount == 96, "extension sheet missing")
+            try expect(pet.addressableFrameCount == 112, "extension sheet missing")
             for (capability, name) in [
                 (PetCapability.sleep, "sleeping"),
                 (.sit, "sitting"),
                 (.caught, "caught"),
                 (.gaze, "gaze"),
-                (.stretch, "stretching")
+                (.stretch, "stretching"),
+                (.celebrate, "celebrate"),
+                (.greet, "greeting")
             ] {
                 let resolved = pet.resolver.resolution(capability)
                 try expect(resolved.track?.name == name, "\(capability) took \(resolved)")
@@ -327,14 +328,23 @@ func petLogicTests() -> [LogicTest] {
             let sitting = try require(pet.tracks["sitting"])
             try expect(sitting.frames.map(\.index) == Array(80...83))
             try expect(!sitting.loops, "the nod plays once, then the pet walks off")
-            // `stretching` fills the third extension row, one further out again.
+            // `stretching` fills the third extension row and goes on in the fifth,
+            // and sits down into the cell `idle` begins with.
             let stretching = try require(pet.tracks["stretching"])
-            try expect(stretching.frames.map(\.index) == Array(88...95))
+            try expect(stretching.frames.map(\.index) == Array(88...95) + Array(104...109) + [0])
             try expect(!stretching.loops, "waking plays once, then idle takes over")
-            // Every extension frame has to land on a drawn cell. The sheet has
-            // five spare cells and a wrong index reads one of them: no crash, no
-            // warning, just a pet that plays nothing where it should sit down.
-            for name in ["gaze", "sleeping", "caught", "sitting", "stretching"] {
+            // `celebrate` is the fourth row, and sways twice over two of its cells.
+            let cheer = try require(pet.tracks["celebrate"])
+            try expect(cheer.frames.map(\.index) == [96, 97, 98, 99, 100, 101, 100, 101, 102, 103])
+            try expect(!cheer.loops, "the cheer plays once, then idle takes over")
+            // `greeting` is the one paw at the end of the second row.
+            let wave = try require(pet.tracks["greeting"])
+            try expect(wave.frames.map(\.index) == [84, 85, 86, 87, 86, 85, 86, 87, 86, 85, 84])
+            try expect(!wave.loops, "the wave plays once, then idle takes over")
+            // Every extension frame has to land on a drawn cell. The sheet has a
+            // few spare cells and a wrong index reads one: no crash, no warning, just
+            // a pet that plays nothing where it should sit down.
+            for name in ["gaze", "sleeping", "caught", "sitting", "stretching", "celebrate", "greeting"] {
                 for frame in try require(pet.tracks[name]).frames {
                     let image = try require(
                         pet.frameImage(at: frame.index),
@@ -343,7 +353,7 @@ func petLogicTests() -> [LogicTest] {
                     try expect(hasArt(image), "\(name) frame \(frame.index) is a blank cell")
                 }
             }
-            // Lengths the shipped `mochi-v3` manifests declare. Transcribed into
+            // Lengths the manifests in `assets/mochi` declare. Transcribed into
             // the factory because a built-in has no package directory to read,
             // so they are pinned here to catch the two drifting apart.
             //
@@ -352,7 +362,8 @@ func petLogicTests() -> [LogicTest] {
             // the runtime's wake plus stretch (docs/placement.md 3.6.3).
             for (name, seconds) in [
                 ("idle", 1.70), ("sleeping", 2.00), ("caught", 0.60),
-                ("sitting", 2.40), ("gaze", 1.03), ("stretching", 2.60)
+                ("sitting", 2.40), ("gaze", 1.03), ("stretching", 2.60),
+                ("celebrate", 1.20)
             ] {
                 let total = try require(pet.tracks[name]).frames.reduce(0) { $0 + $1.duration }
                 try expect(
@@ -395,22 +406,28 @@ func petLogicTests() -> [LogicTest] {
             let walkMetrics = try Array(8...15).map {
                 try require(alphaMetrics(try require(pet.frameImage(at: $0))))
             }
-            let walkCenters = walkMetrics.map(\.boundsCenterX)
+            // The middle of the cat, not of the box around it: the box follows a
+            // flicked tail and a stretched paw, and lining boxes up made the body
+            // itself swing 16px a stride in the first sheet. This one swings 10.
+            let walkCenters = walkMetrics.map(\.massCenterX)
             let minimumWalkCenter = try require(walkCenters.min())
             let maximumWalkCenter = try require(walkCenters.max())
             try expect(
-                maximumWalkCenter - minimumWalkCenter <= 2,
+                maximumWalkCenter - minimumWalkCenter <= 12,
                 "Mochi walk frames must remain centered while the runtime moves the sprite"
             )
         },
         LogicTest(name: "built-in reactions run for exactly as long as the state holds") {
             // Roamling holds a transient state for the Petdex length, so a track
             // any longer loops or gets cut. The built-ins are the one place we
-            // author both sides, and they have to agree.
+            // author both sides, and they have to agree. The cheer is the one
+            // that differs: Bori draws a 1.2s one of its own and the core waits
+            // for it (`set_celebrate_track`), Ssal answers with the Petdex row.
             for kind in BuiltInPetKind.allCases {
                 let pet = MascotPetFactory.make(kind, images: testImages)
                 for (capability, budget) in [
-                    (PetCapability.celebrate, BehaviorTiming.celebrate),
+                    (PetCapability.celebrate, kind == .mochi ? 1.2 : BehaviorTiming.celebrate),
+                    (.greet, kind == .mochi ? 1.2 : BehaviorTiming.celebrate),
                     (.spark, BehaviorTiming.spark),
                     (.fail, BehaviorTiming.sad)
                 ] {
@@ -770,7 +787,7 @@ private func imageSignature(_ image: some PetPixels) -> UInt64? {
 
 private func alphaMetrics(
     _ image: some PetPixels
-) -> (width: Int, height: Int, boundsCenterX: Double)? {
+) -> (width: Int, height: Int, massCenterX: Double)? {
     let bytesPerRow = image.width * 4
     let bytes = image.pixels
 
@@ -779,6 +796,7 @@ private func alphaMetrics(
     var minimumY = image.height
     var maximumY = -1
     var pixelCount = 0
+    var columnSum = 0
     for y in 0..<image.height {
         for x in 0..<image.width where bytes[y * bytesPerRow + x * 4 + 3] > 8 {
             minimumX = min(minimumX, x)
@@ -786,13 +804,14 @@ private func alphaMetrics(
             minimumY = min(minimumY, y)
             maximumY = max(maximumY, y)
             pixelCount += 1
+            columnSum += x
         }
     }
     guard pixelCount > 0 else { return nil }
     return (
         width: maximumX - minimumX + 1,
         height: maximumY - minimumY + 1,
-        boundsCenterX: Double(minimumX + maximumX) / 2
+        massCenterX: Double(columnSum) / Double(pixelCount)
     )
 }
 

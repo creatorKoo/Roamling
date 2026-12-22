@@ -32,10 +32,10 @@ Swift·Rust 테스트, 서명 빌드, DMG·ZIP 검증과 패키지에서 꺼낸 
 그 패키지가 애니메이션을 하나만 선언해서 **모든 상태가 같은 5프레임 루프로 떨어지고
 있었다.** 밖에서는 보이지 않았고, 코드 어디에도 그 사실을 말해주는 곳이 없었다.
 
-## 1. Roamling이 요구하는 것 — capability 16종
+## 1. Roamling이 요구하는 것 — capability 17종
 
 `BehaviorState`(무엇을 하는 중인가)와 `PetCapability`(무엇을 보여줄 것인가)는 다른
-축이다. 상태는 16개보다 많고, 여럿이 한 capability로 모인다.
+축이다. 상태는 17개보다 많고, 여럿이 한 capability로 모인다.
 
 | capability | 어떤 상태에서 오는가 | Petdex 행 |
 |---|---|---|
@@ -54,8 +54,9 @@ Swift·Rust 테스트, 서명 빌드, DMG·ZIP 검증과 패키지에서 꺼낸 
 | `caught` | `.caught`, 그리고 `.dragged`의 전환 구간 | — |
 | `dragged` | `.dragged` | — |
 | `landing` | `.dropped` | — |
+| `greet` | `.greet` — 오래 친 세션의 작별, 폰의 아침 인사 | — |
 
-오른쪽 열이 빈 일곱이 Petdex에 개념이 없는 Roamling 확장이다. 나머지 아홉은 Petdex 행
+오른쪽 열이 빈 여덟이 Petdex에 개념이 없는 Roamling 확장이다. 나머지 아홉은 Petdex 행
 하나를 그대로 뜻하고, **그 뜻은 우리가 정하지 않는다** — `docs/state-contract.md` 참조.
 
 `PetCapabilityMapping`은 일부러 exhaustive switch다. `BehaviorState`에 case를 추가하면
@@ -130,6 +131,7 @@ flowchart LR
     observe --> idle
     celebrate --> idle
     spark --> celebrate
+    greet --> celebrate
     fail --> idle
     moveLeft --> idle
     gaze --> idle
@@ -172,19 +174,20 @@ flowchart LR
 ## 5. 실측 커버리지
 
 ```text
-FatMochi (내장, 8×7)              authored 16 / 대체 0
+FatMochi (내장, 8×7)              authored 16 / 대체 1
   트랙: caught · dragged · sitting · sleeping · stretching · landing ·
         idle · running-left/right · failed · celebrate · jumping · review ·
         running · waiting · watching · waving · working
+  대체: greet ← celebrate
 
-Mochi v3 (내장, 8×9 + 확장 8×3)   authored 15 / 대체 1
+보리 (내장, 8×9 + 확장 8×5)       authored 16 / 대체 1
   대체: dragged ← caught
 
-Mochi v3 (외부 패키지, 같은 시트)  authored 14 / 대체 2
-  대체: dragged ← caught · landing ← jumping
+Mochi v3 (외부 패키지, 8×9 + 8×3) authored 14 / 대체 3
+  대체: dragged ← caught · landing ← jumping · greet ← celebrate
 
-표준 9행만 있는 패키지             authored  9 / 대체 7
-  대체: caught · dragged · gaze · sit · sleep · stretch · landing
+표준 9행만 있는 패키지             authored  9 / 대체 8
+  대체: caught · dragged · gaze · sit · sleep · stretch · landing · greet
 ```
 
 **확장 시트가 간격을 거의 닫았다.** 표준 아홉 행은 `idle` · 걷기 둘 · `celebrate` ·
@@ -192,10 +195,11 @@ Mochi v3 (외부 패키지, 같은 시트)  authored 14 / 대체 2
 `caught` · `sit` · `stretch` 다섯을 더해 열넷이 되고, 남는 둘은 의도된 대여다 —
 `dragged`는 `caught`와 물리적으로 같은 상황이고, `landing`은 진짜로 hop이라 점프 프레임이
 맞는 그림이다. 내장 빌드는 그 `landing`을 점프 셀에서 역순·논루프로 다시 타이밍한 자기
-트랙으로 들고 있어서 하나가 더 authored다. 이 값들은
+트랙으로 들고 있어서 하나가 더 authored다. 내장 보리의 넷째 확장 행은 새 capability가 아니라
+`celebrate`를 자기 그림으로 답하는 것이고(전에는 `waving` 행), 둘째 행 뒤쪽 네 칸의 `greeting`이 하나를 더해 열여섯이다. 이 값들은
 `Tests/RoamlingLogicTests/PetLogicTests.swift`가 고정한다.
 
-FatMochi가 열여섯 전부인 이유는 **Petdex 규격을 따르지 않기 때문이다.** 8×7에 Roamling
+FatMochi가 `greet` 말고 전부인 이유는 **Petdex 규격을 따르지 않기 때문이다.** 8×7에 Roamling
 자체 행 배치를 쓰고, 없는 에이전트 상태(review·waiting·jumping 등)는 팩토리가 idle과
 걷기에서 합성해 채운다. 정확히 반대편이 비어 있고, 그 반대편은 합성으로 메울 수 있다.
 
@@ -406,7 +410,8 @@ get_character(character_id)   # cat 템플릿 애니메이션 목록
 PixelLab MCP는 붙어 있지 않다. 사용자가 낸 경로는 Paseo의 Antigravity 제공자 `antigravity/gemini-4-neon`이고, 그 에이전트
 안의 `generate_image` 도구가 그린다(밑의 이미지 모델 이름은 드러나지 않는다). 첫 시험의 기록과 표는 `docs/walk-sound-colour-design.md` 3.6.
 
-**쓰는 범위 (사용자 2026-11-29).** 새 그림 — 추가 동작 줄, 방 소품 — 에만 쓴다. **지금 시트는 다시 그리지 않는다.** 시험해 보니
+**쓰는 범위 (사용자 2026-11-29).** 새 그림 — 추가 동작 줄, 방 소품 — 에만 쓴다. **네온으로 지금 시트를 다시 그리지 않는다**
+(보리 시트는 2026-12-22에 네온이 아니라 도형 좌표로 그리는 스크립트로 다시 그렸다 — R34). 시험해 보니
 네온은 우리 그림체와 해상도를 흉내 낼 뿐 더 낫지 않았고(아래), 다시 그리면 승인 이력·쌀 색칠 표·렌더 해시를 전부 다시 해야 한다.
 
 **부탁하는 법.** 이 작업 공간의 하위 에이전트로 만든다(`create_agent`에 작업 공간을 주지 않음, auto 모드). 참고 그림은 시트 칸을

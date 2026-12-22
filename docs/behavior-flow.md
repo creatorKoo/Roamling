@@ -8,8 +8,9 @@
 **그 그림이 몇 초 동안 떠 있느냐**에 달려 있기 때문이다. 0.35초 스치는 자리와 40초 도는
 자리는 같은 기준으로 그리면 안 된다.
 
-기준 패키지는 `~/.codex/pets/mochi-v3`다 — 표준 `spritesheet.webp` 8열 × 9행에 확장
-`roamling.webp` 8열 × 3행이 얹힌다. 내장 마스코트도 같은 바이트를 쓴다.
+기준은 내장 보리다 — 표준 시트 8열 × 9행에 확장 시트 8열 × 4행이 얹힌다
+(`docs/art/mochi-sheet.md`). 설치된 `~/.codex/pets/mochi-v3`는 그 전 그림이고 확장이 3행이라 완료
+축하만 다르다.
 
 이 문서는 **지금 그렇게 동작한다**는 기록이다. 그 어휘를 왜 그렇게 쌓았는지는
 `docs/state-contract.md`에 있다.
@@ -17,7 +18,7 @@
 ## 1. 상태와 그림 사이에는 번역이 세 번 있다
 
 ```text
-훅 이벤트  ──▶  BehaviorState (20종)  ──▶  PetCapability (16종)  ──▶  Petdex 행 (9종)
+훅 이벤트  ──▶  BehaviorState (20종)  ──▶  PetCapability (17종)  ──▶  Petdex 행 (9종)
 언제           무엇을 하는 중인가        무엇을 보여줄 것인가      그림
 
 ReactionPolicy  BehaviorController    PetCapabilityMapping    AnimationResolver
@@ -29,7 +30,7 @@ ReactionPolicy  BehaviorController    PetCapabilityMapping    AnimationResolver
 안 바뀌는 일이 여기서 생긴다.
 
 어휘를 어떻게 쌓았는지는 `docs/state-contract.md`에 있다. 요약하면 capability 9종은
-Petdex 행을 그대로 뜻하고, 나머지 7종은 Petdex에 개념이 없는 확장이다.
+Petdex 행을 그대로 뜻하고, 나머지 8종은 Petdex에 개념이 없는 확장이다.
 
 ## 2. 표준 9행만 있을 때 보여주는 것
 
@@ -43,6 +44,7 @@ Petdex 행을 그대로 뜻하고, 나머지 7종은 Petdex에 개념이 없는 
 | `spark` | `spark` | row 4 `jumping` | 제자리 점프 (5프레임) | authored |
 | `celebrate` | `celebrate` | row 3 `waving` | 앞발 들어 인사 (4프레임) | authored |
 | `sad` | `fail` | row 5 `failed` | 축 처지는 8프레임 | authored |
+| `greet` | `greet` | row 3 `waving` (`celebrate`에서 빌림) | 만나고 헤어질 때의 손 흔들기 | 대체 |
 | `lookAtPointer` | `gaze` | row 0 `idle` | ↑ idle과 **같은 그림** | substituted |
 | `sit` `sleep` | `sit` `sleep` | row 0 `idle` | ↑ idle과 **같은 그림** | substituted |
 | `caught` `dragged` | `caught` `dragged` | row 6 `waiting` | ↑ `paw`와 **같은 그림** | substituted |
@@ -55,7 +57,7 @@ authored 9 · substituted 7 · placeholder 0. **아홉 행이 전부 쓰인다**
 ### 확장 시트가 바꾸는 것
 
 위 표는 **Petdex 9행만 있는 패키지**의 결과다. `roamling.json`이 있으면 그 위에 얹힌다.
-Mochi v3는 다섯 항목을 확장 시트에서 직접 그린다.
+내장 보리는 여섯 항목을 확장 시트에서 직접 그린다.
 
 | 상태 | capability | 확장 후 재생되는 행 | 그 그림 |
 |---|---|---|---|
@@ -63,9 +65,21 @@ Mochi v3는 다섯 항목을 확장 시트에서 직접 그린다.
 | `sleep` | `sleep` | 확장 `sleeping` 3프레임 | 바닥에 웅크려 숨쉬기 |
 | `caught` | `caught` | 확장 `caught` 4프레임 | 목덜미 잡혀 뒷다리 접힌 자세 |
 | `sit` | `sit` | 확장 `sitting` 4프레임 | 앉은 채 눈 감기다 꾸벅 |
-| `wake` `stretch` | `stretch` | 확장 `stretching` 8프레임 | 웅크림에서 기지개 켜고 일어나 앉기 |
+| `wake` `stretch` | `stretch` | 확장 `stretching` 14프레임 | 웅크린 채 졸린 눈을 뜨고, 기지개 켜고, 일어나 앉아 눈을 한 번 깜빡이기 |
+| `celebrate` | `celebrate` | 확장 `celebrate` 8프레임 | 두 발을 들고 두 번 흔드는 만세 |
+| `greet` | `greet` | 확장 `greeting` 4프레임 | 한 발을 들고 좌우로 흔들기 |
 
-확장 다섯이 들어오면서 row 6이 감당하는 상태는 다섯(승인 대기·앉기·잠·잡힘·끌림)에서
+**만세는 일이 끝났을 때만, 손 흔들기는 만나고 헤어질 때만 (사용자 결정 2026-12-22).** 완료(`achievement`)는 `celebrate`, 3분 넘게 친
+세션의 작별(5b절)과 폰의 아침 인사(3.3)는 `greet`다. 전에는 셋 다 `smallCelebrate`라 작별에도 만세를 했다. 한 발 그림이 없는
+펫 — 쌀과 외부 패키지 — 은 `greet`가 `celebrate`의 그림을 빌려 전과 똑같이 보인다(`animation.rs` `borrows`).
+
+**만세와 손 흔들기의 길이는 그림이 정한다 (사용자 결정 2026-12-22).** 완료 축하를 자기 트랙으로 그린 펫은 그 트랙이
+끝날 때까지 상태가 기다리고(최대 1.2초), Petdex의 `waving` 행으로 답하는 펫은 — 쌀과 외부 패키지 —
+0.70초 그대로다. 0.7초로 그려진 남의 인사를 더 쥐면 되풀이되기 때문이다(`docs/state-contract.md` 5절).
+셸이 펫을 바꿀 때마다 트랙 이름과 길이를 넘기고 규칙은 코어에 있다(`PetRuntime::set_celebrate_track` · `set_greet_track`).
+60~150 ms 칸이 빠지지 않게 두 상태의 tick은 1/30초다(`preferred_tick_interval`).
+
+잠·잡힘·앉기·기지개·응시의 다섯이 들어오면서 row 6이 감당하는 상태는 다섯(승인 대기·앉기·잠·잡힘·끌림)에서
 둘(승인 대기·끌림)로 줄었다. **남은 대체는 `dragged`와 `landing` 둘뿐이고 둘 다 의도된
 대여다.** `landing`은 진짜로 hop이라 점프 행이 맞는 그림이고(팩토리가 그 프레임을
 역순·논루프로 다시 타이밍한다), `dragged`는 `caught`와 물리적으로 같은 상황이다 —
@@ -74,8 +88,8 @@ Mochi v3는 다섯 항목을 확장 시트에서 직접 그린다.
 
 `stretching`은 **두 행을 잇는 유일한 행**이다. `sleeping`의 웅크림에서 출발해 `idle`의
 앉은 자세로 끝나야 하므로 양 끝이 이웃 행과 맞아야 한다. `wake` 0.7초와 `stretch` 1.9초가
-같은 capability이고 player는 capability가 바뀔 때만 트랙을 되감으므로, 여덟 칸이 두 상태에
-걸쳐 한 번에 재생된다. 칸마다 길이가 다르다 — 가장 늘어난 f3·f4에서 0.5초·0.7초 머문다
+같은 capability이고 player는 capability가 바뀔 때만 트랙을 되감으므로, 열네 칸이 두 상태에
+걸쳐 한 번에 재생된다. 칸마다 길이가 다르다 — 가장 늘어난 f6·f7에서 0.68초 머문다
 (`roamling-pet/src/lib.rs` `stretching_frames`, `docs/placement.md` 3.6.3). **두 상태의 합과 트랙의
 합(2.6초)은 같아야 하고 테스트가 그것을 본다** (`stretching_track_matches_the_runtime_wake_and_stretch`).
 
@@ -192,7 +206,7 @@ Windows는 새 캡처 때만 필드를 넘기지만 macOS는 매 tick 넘긴다.
 셸은 이것을 부르지 않는다.
 
 ```text
-잠금 해제 ──▶ sleep (확장 sleeping) ── 1.0초 (+ 친구 순서 × 0.4초) ──▶ wake 0.7초 ─▶ stretch 1.9초 ─▶ celebrate (waving) 0.7초 ─▶ idle
+잠금 해제 ──▶ sleep (확장 sleeping) ── 1.0초 (+ 친구 순서 × 0.4초) ──▶ wake 0.7초 ─▶ stretch 1.9초 ─▶ greet (한 발 손 흔들기) 1.2초* ─▶ idle
 ```
 
 - **아침인지는 코어가 정한다** — `moments::morning_greeting_due`: 4시간 넘게 잠겨 있었고(`MORNING_MIN_LOCKED_SECONDS`), 푼 시각이
@@ -200,14 +214,16 @@ Windows는 새 캡처 때만 필드를 넘기지만 macOS는 매 tick 넘긴다.
   날을 저장한다 — 하루 한 번은 앱이나 폰이 다시 켜져도 지켜진다.
 - **순서는 이미 있는 것들이다** (`PetRuntime::greet_morning`, `pet_runtime/greeting.rs`). 쉬기의 입력 그대로(`BeginRest` →
   `SeekSleepSpot` → `SleepSpotReached`) 잠에 들이고 — 반응 중인 펫은 먼저 `Calm`으로 세운다 — 때가 되면 휴식이 깨우는 길
-  (`cancel_rest_for_activity`)로 깨운다. 기지개가 끝나 `idle`이 된 tick에 완료 축하와 같은 `SmallCelebrate`를 한 번 입힌다
+  (`cancel_rest_for_activity`)로 깨운다. 기지개가 끝나 `idle`이 된 tick에 `Greet`를 한 번 입힌다
   (`update_morning_greeting`, `begin_tick`에서 상태기 tick 바로 뒤).
 - **잠금 해제가 곧 입력인데도 자는 모습이 보이는 이유.** 셸은 다시 나타날 때 입력 시계를 새로 시작하고, 쉬는 펫은 입력 0.8초
   안이면 깬다(3절). 인사 중의 처음 1초만은 그 규칙이 깨우지 않는다(`finish_tick`의 `is_morning_asleep`).
 - **끊기.** 깨는 2.6초 동안 펫을 가져갈 수 있는 것은 잡기뿐이라는 규칙은 그대로다. 잡히거나 손을 바라보는 중이면 손 흔들기는
   하지 않는다. 손이 다가와 일찍 깨면 깬 그대로 이어서 흔든다. 일어나기 전에 다시 잠기면(`set_hidden(true)`) 인사는 버리고, 다음
   잠금 해제에 평소처럼 깬다. 손에 들린 펫에게는 시작하지 않는다.
-- **흔든 뒤 0.8초는 걷지 않는다** — 깨고 나서 서 있는 시간과 같은 값.
+- **흔든 뒤 0.8초는 걷지 않는다** — 깨고 나서 서 있는 시간과 같은 값. 0.8초는 손 흔들기가 끝난 때부터 센다.
+- **\* 1.2초는 셸이 트랙을 알려 줬을 때의 길이다.** 알리지 않는 셸에서는 0.7초로 남아 중간에 끊긴다 — Android 셸은 이 코어로 올릴 때
+  `set_celebrate_track`과 `set_greet_track`을 부르고, 목록 끝에 붙은 상태·능력 `greet`를 알아야 한다.
 - 무작위 수를 뽑지 않으므로 녹화 세션의 재현에는 닿지 않는다. 테스트는 `pet_runtime/greeting_tests.rs`, `moments.rs`.
 
 ## 4. 흐름 B — 커서가 다가올 때
@@ -326,7 +342,7 @@ context 배율(작업 중 = 0.8)을 곱해 반응을 고른다. 어휘는 Petdex
 | postToolUse | `positive` 0.06 | 없음 | 유지 | 변화 없음 | `idle` |
 | postToolUseFailure (Claude) | `setback` | `sad` | `sad` | row 5 → 1.22초 뒤 idle | `failed` |
 | permissionRequest · notification | `attentionRequired` | `paw` **항상** | `waitingForUser` | row 6, **응답까지 유지** | `waiting` |
-| stop | `achievement` | `smallCelebrate` | `celebrate` | row 3 인사 → 0.70초 뒤 idle | `waving` |
+| stop | `achievement` | `smallCelebrate` | `celebrate` | 확장 만세 → 1.20초 뒤 idle (`waving`으로 답하는 펫은 row 3, 0.70초) | `waving` |
 | stopFailure (Claude) | `negative` | `sad` | `sad` | row 5 | — |
 | subagentStart (Codex) | `highIntensity` | `work` | `work` | row 7 | `running` |
 | sessionEnd | `activityEnded` | 없음 | 5분 침묵 후 `calm` → idle | — | — |
@@ -436,7 +452,7 @@ agent에게서 온 일상 진행은 "물어본 도구가 돌았다 = 답을 받�
 | 이정표 | 언제 | 반응 |
 |---|---|---|
 | `SittingStarted` | 그 세션의 첫 키 입력 | `spark` (점프, row 5) |
-| `SittingEnded` | 3분 이상 친 세션이 끝남 | `smallCelebrate` (손 흔들기, row 3) |
+| `SittingEnded` | 3분 이상 친 세션이 끝남 | `greet` (한 발 손 흔들기) |
 
 이정표는 **등급이 그대로여도 전이로 친다**(`SourceStates::declare`). 그리고 등급 반응을
 이긴다 — 첫 키 입력은 `Active`(= `work`)로 가는 전이지만 점프가 나간다(`reaction_for`).
@@ -556,7 +572,8 @@ differential 픽스처 10개가 위치로 이름을 부른다.
 | `dropped` | **0.84초** | 고정 — 점프 행을 빌리므로 Petdex `jumping` 표준 | `BehaviorTiming.dropped` |
 | `spark` | **0.84초** | 고정 — Petdex `jumping` 표준 | `BehaviorTiming.spark` |
 | `observe` | **1.03초** | 고정 — Petdex `review` 표준 | `BehaviorTiming.observe` |
-| `celebrate` | **0.70초** | 고정 — Petdex `waving` 표준 | `BehaviorTiming.celebrate` |
+| `celebrate` | **0.70초**, 자기 만세를 그린 펫은 그 길이(최대 **1.2초** — 내장 보리) | 고정 — 0.70초는 Petdex `waving` 표준이고 포팅 대조군도 그 값이다 | `timing::CELEBRATE` · `timing::FULL_CELEBRATE` · `PetRuntime::set_celebrate_track` |
+| `greet` | 위와 같다 — 자기 손 흔들기를 그린 펫은 그 길이(내장 보리 **1.2초**), 아니면 **0.70초** | 고정 | `PetRuntime::set_greet_track` |
 | `sad` | **1.22초** | 고정 — Petdex `failed` 표준 | `BehaviorTiming.sad` |
 | `waitingForUser` | **무제한** | 다음 훅 이벤트 (승인·거부). 지정 앱은 source가 5초 뒤 자리를 비운다 | 타이머 없음 — Petdex steady |
 | `work` | **무제한** | 다음 이벤트·커서·배회·휴식 | 타이머 없음 — Petdex steady |
@@ -588,9 +605,10 @@ differential 픽스처 10개가 위치로 이름을 부른다.
 3. **row 1/2 걷기** — 배회, 이동, 도망, 잠자리 찾기(자리가 안 좋을 때만).
 4. **row 6 `waiting`** — 승인 대기(응답까지)와 끌림. 앉기·잠·잡힘은 확장 행으로 나갔다.
 5. **row 8 `review`** — 파일을 읽거나 검색할 때 1.03초씩.
-6. **row 3 `waving`** — 턴 완료 0.70초.
-7. **row 4 `jumping`** — 턴 시작 0.84초. 착지도 이제 0.84초를 채운다(아래 참조).
-8. **row 5 `failed`** — 실패 1.22초.
+6. **확장 `celebrate`** — 턴 완료 1.20초. `waving`으로 답하는 펫은 row 3에서 0.70초.
+7. **확장 `greeting`** — 3분 넘게 친 세션의 작별(과 폰의 아침 인사) 1.20초.
+8. **row 4 `jumping`** — 턴 시작 0.84초. 착지도 이제 0.84초를 채운다(아래 참조).
+9. **row 5 `failed`** — 실패 1.22초.
 
 이전과 비교하면 순위가 뒤집혔다. `review`는 1위에서 5위로 내려갔고(커서 응시가 빠지고
 타이머가 생겼다), `waiting`은 1.2초짜리에서 **응답까지 유지**로 올라갔다.
@@ -666,15 +684,15 @@ falls through to jumping and the pet throws a full celebration every time it is 
   잠·잡힘은 확장 행이 가져갔다. 이제 집어 올리면 화면이 바뀐다.
 - 대체로 도는 상태 중 **그릴 그림이 없는 것은 없다.** `gaze`는 커서 거리로 `review` 행의
   재생 속도를 바꾸는 방식으로, 나머지는 확장 시트로 해결됐다.
-- **빈 셀은 표준 15칸 · 확장 5칸이다.** 행 단위로는 꽉 찼지만 셀 단위로는 그렇지 않다.
+- **빈 셀은 표준 15칸 · 확장 3칸이다.** 행 단위로는 꽉 찼지만 셀 단위로는 그렇지 않다.
 
   ```text
-  표준 spritesheet.webp (8×9, 57/72)          확장 roamling.webp (8×3, 19/24)
+  표준 spritesheet.webp (8×9, 57/72)          확장 (8×5, 37/40)
   0 idle           XXXXXX..                    9  sleeping+caught  XXXXXXX.
-  1 running-right  XXXXXXXX                    10 sitting          XXXX....
+  1 running-right  XXXXXXXX                    10 sitting+손 흔들기  XXXXXXXX
   2 running-left   XXXXXXXX                    11 stretching       XXXXXXXX
-  3 waving         XXXX....
-  4 jumping        XXXXX...
+  3 waving         XXXX....                    12 celebrate        XXXXXXXX
+  4 jumping        XXXXX...                    13 stretching 뒤     XXXXXX..
   5 failed         XXXXXXXX
   6 waiting        XXXXXX..
   7 running        XXXXXX..
@@ -687,8 +705,8 @@ falls through to jumping and the pet throws a full celebration every time it is 
   있고, `gaze`가 표준 64~69를 빌리는 것이 그 경우다.
 - **지면선이 모든 행에서 175로 맞았다.** `jumping`의 시작·끝 프레임이 25px 가라앉아 턴이
   시작될 때마다 바닥에 잠기던 것이 이때 고쳐졌다. `pet_qa.py`의 면제도 행 단위(`--allow-airborne 4`)
-  에서 프레임 단위(`--allow-airborne r4c1`)로 좁혀져서, 지금 면제되는 여덟 프레임은 전부
-  실제로 공중에 있다. 정식 게이트는 57프레임 0실패다 — 명령은 `docs/history/mochi-v3-plan.md` 0.5절.
+  에서 프레임 단위(`--allow-airborne r4c1`)로 좁혀져서, 지금 면제되는 일곱 프레임은 전부
+  실제로 공중에 있다. 게이트는 표준 57칸·확장 31칸 0실패다 — 명령은 `docs/art/mochi-sheet.md`.
 
 
 ## 9. 확인 방법

@@ -23,6 +23,7 @@ public enum BehaviorState: String, CaseIterable, Codable, Hashable, Sendable {
     case waitingForUser
     case celebrate
     case sad
+    case greet
 }
 
 public enum CompanionReaction: String, Codable, Hashable, Sendable {
@@ -37,6 +38,9 @@ public enum CompanionReaction: String, Codable, Hashable, Sendable {
     case largeCelebrate
     case sad
     case calm
+    /// A hello or a goodbye: the pet waves. Not a celebration, which is for
+    /// something that got finished.
+    case greet
 }
 
 public extension CompanionReaction {
@@ -49,7 +53,7 @@ public extension CompanionReaction {
     var isOngoing: Bool {
         switch self {
         case .work, .paw: true
-        case .glance, .observe, .spark, .smallCelebrate, .largeCelebrate, .sad, .calm: false
+        case .glance, .observe, .spark, .smallCelebrate, .largeCelebrate, .sad, .calm, .greet: false
         }
     }
 }
@@ -164,6 +168,7 @@ public struct BehaviorController: Sendable {
             case .smallCelebrate, .largeCelebrate: transition(to: .celebrate, at: timestamp)
             case .sad: transition(to: .sad, at: timestamp)
             case .calm: transition(to: .idle, at: timestamp)
+            case .greet: transition(to: .greet, at: timestamp)
             }
         case .meaningfulActivity:
             if state.isResting { transition(to: .wake, at: timestamp) }
@@ -200,7 +205,8 @@ public struct BehaviorController: Sendable {
             transition(to: .stretch, at: timestamp)
         case .stretch where age >= BehaviorTiming.stretch:
             transition(to: .idle, at: timestamp)
-        case .celebrate where age >= BehaviorTiming.celebrate:
+        case .celebrate where age >= BehaviorTiming.celebrate,
+             .greet where age >= BehaviorTiming.celebrate:
             transition(to: .idle, at: timestamp)
         case .sad where age >= BehaviorTiming.sad:
             transition(to: .idle, at: timestamp)

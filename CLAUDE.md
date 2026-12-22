@@ -210,10 +210,12 @@ failed 8 · waiting 6 · running 6 · review 6. 더 그리면 뒤는 아무도 �
 | | 내장 마스코트 | Petdex/Codex pet package |
 |---|---|---|
 | 파일 | `Sources/RoamlingPet/Resources/BuiltInPets/*` | `~/.codex/pets/<id>/spritesheet.webp` + `pet.json` |
-| 배치 | 8열 × 9행 + 확장 8×3 | v1 8×**9**, v2 8×**11** |
+| 배치 | 8열 × 9행 + 확장 보리 8×5 · 쌀 8×3 | v1 8×**9**, v2 8×**11** |
 
-**내장 Mochi는 shipped `mochi-v3` 패키지와 같은 바이트다.** 패키지가 바뀌면 두 파일을 같이
-복사하고, 매니페스트 타이밍은 `MascotPetFactory`에 옮겨 적혀 있으므로 같이 고친다.
+**내장 보리의 시트는 `draw_mochi.py`가 그린다 (R34, 2026-12-22).** 그림을 고치려면 그 파일의 숫자를
+고쳐 다시 그린다 — 시트의 픽셀을 손대지 않는다. **그 스크립트는 비공개 Android 저장소의 `scripts/`에 있고 여기로 가져오지
+않는다 (사용자 결정 2026-12-22)** — 보리 그림은 공개물이 아닌데 그것만 있으면 전부 그려진다. 트랙과 타이밍은 `roamling-pet/src/lib.rs`와
+`MascotPetFactory.swift` 두 곳에 같은 값으로 있다. 설치된 `mochi-v3` 패키지는 옛 그림이다.
 
 pet 탐색 순서: `$ROAMLING_PET_PATH` → `~/Library/Application Support/Roamling/Pets`
 → `~/.codex/pets` → `~/.petdex/pets`. 커버리지와 대체 사슬은 `docs/pets.md` — 펫이 "동작을
@@ -238,8 +240,8 @@ detached component를 재고 위반 시 non-zero로 끝난다. **한 프레임�
 플래그의 의미는 `docs/history/mochi-v3-plan.md` 0.5절.
 
 **이미지 생성은 지금 Paseo의 Antigravity Gemini 4 Neon으로 한다 (사용자 2026-11-29).** 계획된
-경로였던 PixelLab MCP는 붙어 있지 않다. **네온은 새 그림(추가 동작·방 소품)에만 쓰고 지금 시트는 다시
-그리지 않는다** — 시험해 보니 우리 그림체를 흉내 낼 뿐 더 낫지 않았다. 생성 이후(frame 추출, alpha
+경로였던 PixelLab MCP는 붙어 있지 않다. **네온은 새 그림(추가 동작·방 소품)에만 쓰고 지금 시트를 네온으로
+다시 그리지 않는다** — 시험해 보니 우리 그림체를 흉내 낼 뿐 더 낫지 않았다. 생성 이후(frame 추출, alpha
 검증, atlas 합성, QA, packaging)는 Claude의 몫이다. 네온 원본은 JPEG이고 5px 격자라 그냥 줄이면
 흐려진다 — 절차·함정은 `docs/pets.md`.
 **`api.pixellab.ai/v1`은 deprecated이므로 v1 문서를 근거로 계획을 세우지 않는다.**

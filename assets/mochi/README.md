@@ -1,10 +1,12 @@
 # Mochi — source material
 
-What produced the pet, kept because it cannot be regenerated. The pet itself is
-not here: the two sheets ship as
+What produced the `mochi-v3` drawing, kept because it cannot be regenerated. **The
+app no longer wears it**: on 2026-12-22 the sheets were redrawn from geometry by
+a script that is not published, taking the poses from these. The v3 sheets are in git
+history before that and in an installed `~/.codex/pets/mochi-v3`. `pet.json` and
+`roamling.json` describe the new sheets, which ship as
 `Sources/RoamlingPet/Resources/BuiltInPets/mochi-standard-atlas.webp` (8×9) and
-`mochi-extension-atlas.webp` (8×2), and are the same bytes Codex and Petdex read
-from `~/.codex/pets/mochi-v3`.
+`mochi-extension-atlas.webp` (8×5).
 
 ```text
 pet.json  roamling.json   the package contract the two sheets belong to

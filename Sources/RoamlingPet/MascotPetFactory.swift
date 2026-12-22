@@ -49,7 +49,7 @@ public enum MascotPetFactory {
     private static let poseDerivedRows = 4
     private static let authoredRows = 7
     private static let standardRows = 9
-    private static let extensionSheetRows = 3
+    private static let extensionSheetRows = 5
 
     private enum Pose: Int {
         case idle
@@ -92,15 +92,14 @@ public enum MascotPetFactory {
         return makePoseDerivedPet(kind, images: images)
     }
 
-    /// Mochi ships the standard 8x9 Codex/Petdex rows plus an 8x3 extension.
+    /// Mochi ships the standard 8x9 Codex/Petdex rows plus an 8x5 extension.
     ///
-    /// The two sheets are the shipped `mochi-v3` package, and the timings below
-    /// are its manifests transcribed. They are written out rather than parsed
-    /// because a built-in has no package directory to read. Keep them in step
-    /// with the shipped `mochi-v3` package when it changes -- the nine-row test
-    /// pins each track's length against what those manifests declare, and
-    /// checks every extension frame lands on a cell that has art rather than on
-    /// one of the sheet's five spare cells.
+    /// The two sheets are drawn by an unpublished script, and the timings below
+    /// are the manifests in `assets/mochi` transcribed. They are written out
+    /// rather than parsed because a built-in has no package directory to read.
+    /// The Rust `built_in_mochi_from_images` holds the same list. The nine-row
+    /// test pins each track's length, and checks every extension frame lands on
+    /// a cell that has art rather than on one of the sheet's three spare cells.
     ///
     /// `idle` overrides the standard 1.10s. Its six frames are one long hold
     /// and a blink, so the standard timing blinks the cat continuously; the
@@ -125,9 +124,9 @@ public enum MascotPetFactory {
         var tracks = StandardPetAnimations.tracks(columns: columns)
         let jumpRow = 4 * columns
 
-        // A finished turn waves, and this sheet authors that row, so nothing
-        // needs writing out here: `.celebrate` resolves straight to `waving` at
-        // the Petdex length. `jumping` is left alone -- it opens a turn.
+        // A finished turn waves. The Petdex `waving` row is authored here for
+        // that, and the extension sheet's longer `celebrate` answers ahead of it
+        // below. `jumping` is left alone -- it opens a turn.
 
         tracks["idle"] = track("idle", frames: [
             (0, 1.20), (1, 0.10), (2, 0.10), (3, 0.10), (4, 0.10), (5, 0.10)
@@ -164,11 +163,35 @@ public enum MascotPetFactory {
             tracks["sitting"] = track("sitting", frames:
                 (0..<4).map { (base + columns + $0, 0.600) }, loops: false)
             // `wake` and `stretch` are one capability, and the player only
-            // restarts a track when the capability changes, so these eight run
-            // straight through both states rather than replaying the first half.
-            tracks["stretching"] = track("stretching", frames:
-                [0.212, 0.212, 0.212, 0.500, 0.700, 0.300, 0.232, 0.232]
-                    .enumerated().map { (base + columns * 2 + $0.offset, $0.element) }, loops: false)
+            // restarts a track when the capability changes, so this runs straight
+            // through both states rather than replaying the first half. Fourteen
+            // cells over two rows, ending on the seat `idle` begins with.
+            let lying: [TimeInterval] = [0.20, 0.24, 0.20, 0.12, 0.12, 0.12, 0.38, 0.30]
+            let rising: [TimeInterval] = [0.14, 0.14, 0.18, 0.14, 0.12, 0.08]
+            var waking: [(Int, TimeInterval)] = []
+            for (offset, duration) in lying.enumerated() {
+                waking.append((base + columns * 2 + offset, duration))
+            }
+            for (offset, duration) in rising.enumerated() {
+                waking.append((base + columns * 4 + offset, duration))
+            }
+            waking.append((0, 0.12))
+            tracks["stretching"] = track("stretching", frames: waking, loops: false)
+            // The two-pawed cheer: up, two sways at the top, down, 1.2s. The
+            // core holds the state for as long as this track lasts.
+            let cheer: [(Int, TimeInterval)] = [
+                (0, 0.09), (1, 0.09), (2, 0.07), (3, 0.12), (4, 0.15),
+                (5, 0.15), (4, 0.15), (5, 0.15), (6, 0.09), (7, 0.14)
+            ]
+            tracks["celebrate"] = track("celebrate", frames:
+                cheer.map { (base + columns * 3 + $0.0, $0.1) }, loops: false)
+            // One paw, waved from side to side: a hello or a goodbye.
+            let wave: [(Int, TimeInterval)] = [
+                (0, 0.12), (1, 0.14), (2, 0.06), (3, 0.14), (2, 0.06), (1, 0.14),
+                (2, 0.06), (3, 0.14), (2, 0.06), (1, 0.14), (0, 0.14)
+            ]
+            tracks["greeting"] = track("greeting", frames:
+                wave.map { (base + columns + 4 + $0.0, $0.1) }, loops: false)
         }
 
         return PetAsset(
@@ -182,7 +205,8 @@ public enum MascotPetFactory {
             tracks: tracks,
             behaviorMappings: extensionAtlas == nil ? [:] : [
                 "gaze": "gaze", "sleep": "sleeping", "caught": "caught",
-                "sit": "sitting", "stretch": "stretching"
+                "sit": "sitting", "stretch": "stretching", "celebrate": "celebrate",
+                "greet": "greeting"
             ],
             extensionAtlas: extensionAtlas,
             extensionColumns: extensionColumns,

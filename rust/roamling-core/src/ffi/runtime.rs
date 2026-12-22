@@ -261,6 +261,17 @@ impl PetLoop {
             .set_animation_durations(caught, dragged);
     }
 
+    /// The track the pet celebrates with, sent whenever the pet changes. Left
+    /// out, a finished turn holds for Petdex's 0.7 s whatever the pet draws.
+    pub fn set_celebrate_track(&self, name: String, seconds: f64) {
+        self.inner.lock().unwrap().set_celebrate_track(&name, seconds);
+    }
+
+    /// The same for the track it says hello and goodbye with.
+    pub fn set_greet_track(&self, name: String, seconds: f64) {
+        self.inner.lock().unwrap().set_greet_track(&name, seconds);
+    }
+
     pub fn set_position(&self, x: f64, y: f64) {
         self.inner
             .lock()

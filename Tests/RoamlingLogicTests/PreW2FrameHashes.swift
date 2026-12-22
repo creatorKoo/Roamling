@@ -6,6 +6,13 @@
 // premultiplied, top row first -- the exact bytes that used to reach the
 // screen. A diff here is a rendering regression, which in a project with
 // these art invariants is a defect rather than a tolerance.
+//
+// "built-in mochi" is the one entry made later. Its sheets were redrawn on
+// 2026-12-22 (docs/requests.md R34), so its hashes are of the new sheets, worked
+// out away from this pipeline: decoded with Pillow, premultiplied as
+// (c * a + 127) / 255 and hashed. The same script gave back all 98 of the old
+// values from the old sheets first. "package mochi-v3" keeps the originals --
+// that package still wears the old drawing.
 
 enum PreW2FrameHashes {
     struct Asset {
@@ -19,33 +26,37 @@ enum PreW2FrameHashes {
     static let assets: [Asset] = [
         Asset(
             name: "built-in mochi",
-            atlas: "099042fa23b1bd92",
-            extensionAtlas: "b91016c252ce3218",
+            atlas: "7362511744eb99b6",
+            extensionAtlas: "52a0b0ba54355af5",
             frames: [
-                "79535897cbad907a", "f807e227ded1c42a", "0e0c81eb75db0747", "8472b156b5882f3d",
-                "8e492dfae3aeda51", "044653465838420a", "04dd55125dfae325", "04dd55125dfae325",
-                "430ae8cdecf662da", "3f4f2fcb3302d7a3", "0ac92c30c96f6ba9", "dd24e2622353c41b",
-                "e4c6ae6a3e17cb40", "d145c81daab2854b", "68e4637436c4ad9d", "609cc0e013aff30e",
-                "fe6e6f5225bc3012", "14ce33fc9bc45893", "a32a3bcf6978a7bd", "6fe64b6ea85fc783",
-                "85865ccf512a0aec", "c9e8529cb555a9c3", "589ae570baa04ec5", "d65efeaab4e85a6e",
-                "f98a3682f13886e9", "f85266cb8682098f", "7666c2ff22e7c7ed", "f98a3682f13886e9",
+                "e727c7f0d1cec8ac", "a84533ada8cc48b0", "589e39669025ab6e", "2018606c60cfed0a",
+                "18612934463fa5a6", "f3dcac570bdb95b7", "04dd55125dfae325", "04dd55125dfae325",
+                "57f2ad7bff03b0dc", "616c236fa4b0f550", "4fcb6c1a9c5000e8", "0137db454fe6d80f",
+                "580bbb541571d1f6", "b8e3f7ebf4bf1c34", "894239d3bd6bdf23", "04b29c9777ff21d2",
+                "af0b63b941c5530c", "cf548303254489d0", "0d574146f5fdb268", "d41180b0252d3067",
+                "1124d8fabf72435e", "1e24512cac32ba84", "6bfe4ae8f6e4230f", "43edb4e647ce3ada",
+                "e727c7f0d1cec8ac", "82b099254c4f6214", "52928790e82c89ce", "00117c1ead78f1f0",
                 "04dd55125dfae325", "04dd55125dfae325", "04dd55125dfae325", "04dd55125dfae325",
-                "08f68a5133d668b5", "f40eac7c22a04a7a", "11eb5804d3ee28d6", "d3e32ea10d819a5b",
-                "9b700af78d63f1e8", "04dd55125dfae325", "04dd55125dfae325", "04dd55125dfae325",
-                "c642da2cc34e2201", "962e25311ef7dc02", "541500c9ad85a1ad", "3297964d5c250f95",
-                "44ce495721a35bba", "67614b517f97b293", "20b45dc67b241199", "32ab9031106698ec",
-                "cf29b5313fe08a58", "1f675cb3e198b508", "7aa36ce540c3edce", "e13d04180b092d79",
-                "e9470edca47de2f5", "8a08ca5f7984087c", "04dd55125dfae325", "04dd55125dfae325",
-                "21573b0b90946d2b", "49d640a6a2ffb804", "37982c9962050361", "7479c4483a951450",
-                "e244b97bc4c2100d", "e53a5413e9a7aa22", "04dd55125dfae325", "04dd55125dfae325",
-                "75d9bb72e24a0b57", "64c1d48eff2650d5", "c9348d834d1da176", "6c69273df5475459",
-                "7abd3441a3e054a8", "63a7341bf59394ca", "04dd55125dfae325", "04dd55125dfae325",
-                "19c6ef21b7743493", "7b3a3326ac4f154b", "dd362a5c885d0d2a", "8a7945417744498e",
-                "21d28a53c26caee5", "73b349d1e7d5df4d", "7234c0f0ac488c9e", "04dd55125dfae325",
-                "b16b38a5bff3215a", "24be2ed0599d6d52", "8b57cd55f7405535", "26b215e6bc38344a",
-                "04dd55125dfae325", "04dd55125dfae325", "04dd55125dfae325", "04dd55125dfae325",
-                "8446c567c42fb6a2", "33d0a354818efade", "0fad0aa0f7fe5bd6", "0774c4e3b5076a78",
-                "fe3b108de600324b", "3fac93d1de91709c", "c89821f8c2c9b6bc", "56be632995528474"
+                "c20e944fc4cccf3a", "3ddd2fa25cf2462b", "a01aed8f24e004f2", "1a9326cbf992dcf2",
+                "2ebff6ab2e2dec5a", "04dd55125dfae325", "04dd55125dfae325", "04dd55125dfae325",
+                "7f2b1ea754445f40", "451810ac3e2b237f", "2cfc04ff084aca9f", "aaec8b647f5072f8",
+                "eef8f55d908cfb29", "208deec701c7c557", "c6eb66cd6785595d", "84f537a3b2edbd25",
+                "147158a6c4e84c2a", "91775ed7cac8a0ac", "2b56cca7e15bf361", "65873da3d191f6e8",
+                "636a7b08d8e175c3", "a4d967bad70412ab", "04dd55125dfae325", "04dd55125dfae325",
+                "4771024ae00a53b1", "eb2dae99869a9e8c", "9ed9b67bc7fd1146", "b3a30367c9b2b8ed",
+                "647bea698e5e7872", "5f1caa338138af85", "04dd55125dfae325", "04dd55125dfae325",
+                "e727c7f0d1cec8ac", "60afd1b86ff6ff7b", "c62bb28d6d0a1d11", "93ebcd5ec62b7b37",
+                "8ca4116d92ba5ff5", "eb3fc6e011cef82e", "04dd55125dfae325", "04dd55125dfae325",
+                "30fb624c79b80858", "6b1220f376744388", "6bc3400dc5f17e8a", "eeb5a492988a5c58",
+                "b2db99e7b9f3b7d0", "98df78790e4aa556", "52b5da5f30dd8cce", "04dd55125dfae325",
+                "3ab098f5d92d9edf", "753654b32d4d0f56", "0370e075c12a4378", "0b794da76fcab18c",
+                "a0129e7db153b271", "86fc88184c9390eb", "b28bb275507b07b2", "05bcedf2a293bb21",
+                "55e0d7351c5dab75", "4f792599bd106414", "00e03464e62c775f", "921d0a6c47d51441",
+                "7a33f4dbbd24d80f", "b36e7f3d1c0607f2", "bee538d4d6e83bd5", "faf73e5abb17c630",
+                "be93f56fb3cc0523", "cd8cddb0b0b6b81b", "385c4bf5675db159", "724b984de89f3a66",
+                "a5de0e720d4769f5", "39e8466a61918a09", "af482c01841056b5", "00117c1ead78f1f0",
+                "b7f9a3cfffd1d57a", "6f949804daa9762a", "6d0edc0a617e3dd6", "a85b7429ffb3520d",
+                "ea32e24b6c414434", "3cc0105f12389eb5", "04dd55125dfae325", "04dd55125dfae325"
             ]
         ),
         Asset(

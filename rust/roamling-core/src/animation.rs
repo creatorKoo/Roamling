@@ -136,6 +136,8 @@ pub fn authored_names(capability: PetCapability) -> &'static [&'static str] {
         PetCapability::Paw => &["pawing", "paw"],
         PetCapability::Spark => &["spark"],
         PetCapability::Celebrate => &["celebrate"],
+        // Not `wave`: that is another name for the Petdex row (`aliases`).
+        PetCapability::Greet => &["greeting", "greet"],
         PetCapability::Stretch => &["stretching", "stretch"],
         PetCapability::Caught => &["caught"],
         PetCapability::Dragged => &["dragged"],
@@ -166,6 +168,9 @@ pub fn borrows(capability: PetCapability) -> Option<Borrow> {
         PetCapability::Paw => Some(Borrow::Meaning(PetCapability::Idle)),
         PetCapability::Spark => Some(Borrow::Meaning(PetCapability::Celebrate)),
         PetCapability::Celebrate => Some(Borrow::Meaning(PetCapability::Idle)),
+        // Petdex has one wave and means a finished turn by it, so the row is
+        // `Celebrate`'s. A pet with nothing drawn for a hello borrows that.
+        PetCapability::Greet => Some(Borrow::Meaning(PetCapability::Celebrate)),
         PetCapability::Fail => Some(Borrow::Meaning(PetCapability::Idle)),
         PetCapability::Stretch => Some(Borrow::Motion(PetCapability::Idle)),
         // A held pet looking up at the cursor reads as held. A jump does not:
@@ -211,6 +216,11 @@ impl PetAnimationTrack {
             loops,
             fallback: None,
         }
+    }
+
+    /// One pass through every frame.
+    pub fn duration(&self) -> f64 {
+        self.frames.iter().map(|frame| frame.duration).sum()
     }
 }
 
@@ -419,6 +429,7 @@ pub fn capability_name(capability: PetCapability) -> &'static str {
         PetCapability::Caught => "caught",
         PetCapability::Dragged => "dragged",
         PetCapability::Landing => "landing",
+        PetCapability::Greet => "greet",
     }
 }
 

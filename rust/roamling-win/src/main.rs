@@ -304,6 +304,7 @@ fn main() -> Result<()> {
     pet.set_flags(roaming, avoiding, interactive);
 
     let resolver = AnimationResolver::new(asset.tracks.clone(), asset.behavior_mappings.clone());
+    announce_gestures(&mut pet, &resolver);
     let player = PetAnimationPlayer::new(&resolver);
 
     // One token per agent, kept in settings under the same keys the macOS
@@ -865,6 +866,12 @@ fn tick(hwnd: HWND, app: &mut App) {
         app.log.record(category, message, now);
     }
 
+    // The time since the last tick was spent on the picture that was up, so it
+    // is spent before the new one goes on. The other way round every new track
+    // began a tick in: a pet woken off its slow sleeping tick lost half of the
+    // cell it opens its eyes in.
+    app.player
+        .update(output.delta_time * output.locomotion_rate);
     app.player.set_capability(&app.resolver, output.capability);
     // A sheet with fewer than eleven rows has no directional look row, and
     // mochi-v3 has nine -- its `gaze` track does the watching instead.
@@ -872,8 +879,6 @@ fn tick(hwnd: HWND, app: &mut App) {
         .look_direction_degrees
         .and_then(|degrees| look_frame_index(degrees, app.asset.columns, app.asset.rows));
     app.player.set_look_frame(look);
-    app.player
-        .update(output.delta_time * output.locomotion_rate);
 
     refresh_luminance(app, &output.luminance_requests, now);
 
@@ -972,6 +977,7 @@ fn adopt(app: &mut App, mut asset: PetAsset, package: Option<PathBuf>) {
     app.pet.clear_click_reaction(true);
     app.effects.hide();
     app.resolver = AnimationResolver::new(asset.tracks.clone(), asset.behavior_mappings.clone());
+    announce_gestures(&mut app.pet, &app.resolver);
     app.player = PetAnimationPlayer::new(&app.resolver);
     app.asset = asset;
     app.surface = None;
@@ -987,6 +993,16 @@ fn adopt(app: &mut App, mut asset: PetAsset, package: Option<PathBuf>) {
         // Empty rather than absent, so the choice of the built-in survives a
         // restart instead of falling back to whatever was selected before.
         None => app.settings.set(settings::PET_PACKAGE_PATH, ""),
+    }
+}
+
+/// How long the cheer and the wave last depends on what this pet drew for them.
+fn announce_gestures(pet: &mut PetRuntime, resolver: &AnimationResolver) {
+    if let Some(track) = resolver.resolve(roamling_core::PetCapability::Celebrate) {
+        pet.set_celebrate_track(&track.name, track.duration());
+    }
+    if let Some(track) = resolver.resolve(roamling_core::PetCapability::Greet) {
+        pet.set_greet_track(&track.name, track.duration());
     }
 }
 

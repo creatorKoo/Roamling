@@ -1,7 +1,7 @@
 {
-  "id": "mochi-v3",
-  "displayName": "Bori v3",
-  "description": "A compact pixel-art calico kitten with large brown eyes and faithful asymmetrical orange, dark-brown, and cream markings.",
+  "id": "mochi-v4",
+  "displayName": "Bori v4",
+  "description": "A compact calico kitten with large brown eyes and faithful asymmetrical orange, dark-brown, and cream markings.",
   "spritesheetPath": "spritesheet.webp",
   "animations": {
     "idle": {

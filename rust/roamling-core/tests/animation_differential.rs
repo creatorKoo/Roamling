@@ -139,7 +139,17 @@ fn matches_the_swift_original_bit_for_bit() {
                 out
             }
             "coverage" => {
-                let coverage = resolver.coverage();
+                // Recorded when there were sixteen capabilities. The ones added
+                // since (R34 `Greet`) are left out of the count, not recorded
+                // again: the sixteen still have to answer as they did.
+                let mut coverage = resolver.coverage();
+                for list in [
+                    &mut coverage.authored,
+                    &mut coverage.substituted,
+                    &mut coverage.placeholder,
+                ] {
+                    list.retain(|capability| PET_CAPABILITIES[..16].contains(capability));
+                }
                 vec![
                     coverage.authored.len() as f64,
                     coverage.substituted.len() as f64,

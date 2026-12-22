@@ -29,6 +29,7 @@ pub(super) fn state_name(state: BehaviorState) -> &'static str {
         BehaviorState::WaitingForUser => "waitingForUser",
         BehaviorState::Celebrate => "celebrate",
         BehaviorState::Sad => "sad",
+        BehaviorState::Greet => "greet",
     }
 }
 
@@ -91,5 +92,6 @@ fn reaction_name(reaction: CompanionReaction) -> &'static str {
         CompanionReaction::LargeCelebrate => "largeCelebrate",
         CompanionReaction::Sad => "sad",
         CompanionReaction::Calm => "calm",
+        CompanionReaction::Greet => "greet",
     }
 }

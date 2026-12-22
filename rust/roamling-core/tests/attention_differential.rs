@@ -49,6 +49,7 @@ fn reaction_code(reaction: CompanionReaction) -> f64 {
         CompanionReaction::LargeCelebrate => 6.0,
         CompanionReaction::Sad => 7.0,
         CompanionReaction::Calm => 8.0,
+        CompanionReaction::Greet => unreachable!("no event asks for a wave"),
     }
 }
 

@@ -14,11 +14,12 @@ reads them through `petResourceBundle` and the same manifest validation rules as
 external pets. Its nine coat/iris variants are generated from these two sheets
 by the shared Rust `ssal::Source`, with no per-colour images. See `docs/ssal-palette.md`.
 
-Bori's approved sheets and animation timing remain unchanged. `mochi-poses.png`
-is the original approved identity/fallback sheet; current animation uses
-`mochi-standard-atlas.webp` (8x9) plus `mochi-extension-atlas.webp` (8x3), with
-192x208 cells. The palette engine always works from the neutral sheets before
-premultiplication. No character image was regenerated for the macOS connection.
+Bori's two sheets were redrawn on 2026-12-22 by a script that is their source and
+is not published: `mochi-standard-atlas.webp` (8x9) plus `mochi-extension-atlas.webp`
+(8x5), with 192x208 cells. What is on them is `docs/art/mochi-sheet.md`.
+`mochi-poses.png` is the original approved identity/fallback sheet and keeps the
+earlier drawing. The palette engine always works from the neutral sheets before
+premultiplication.
 
 Artwork is distributed under GPL-3.0-only with this repository. Names and branding
 are additionally covered by `TRADEMARKS.md`.

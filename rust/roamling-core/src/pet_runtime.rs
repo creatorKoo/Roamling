@@ -400,7 +400,9 @@ impl PetRuntime {
             | BehaviorState::Dragged
             | BehaviorState::Dropped
             | BehaviorState::Wake
-            | BehaviorState::Stretch => 1.0 / 30.0,
+            | BehaviorState::Stretch
+            | BehaviorState::Celebrate
+            | BehaviorState::Greet => 1.0 / 30.0,
             BehaviorState::LookAtPointer => 1.0 / 16.0,
             BehaviorState::Sleep => 1.0 / 2.0,
             _ => 1.0 / 12.0,
@@ -530,6 +532,22 @@ impl PetRuntime {
     pub fn set_animation_durations(&mut self, caught: f64, dragged: f64) {
         self.caught_transition_duration = caught;
         self.dragged_cycle_duration = dragged;
+    }
+
+    /// Which track this pet celebrates with, and how long one pass takes. The
+    /// shell sends it whenever the pet changes.
+    ///
+    /// The `waving` row is Petdex's and is paced for Petdex's 0.7 s: hold it
+    /// longer and it plays again. A track the pet draws for this and nothing
+    /// else has no such contract, so the state waits for it to finish, up to
+    /// `FULL_CELEBRATE`.
+    pub fn set_celebrate_track(&mut self, name: &str, seconds: f64) {
+        self.behavior.set_celebrate_duration(gesture_duration(name, seconds));
+    }
+
+    /// The same for the track it says hello and goodbye with.
+    pub fn set_greet_track(&mut self, name: &str, seconds: f64) {
+        self.behavior.set_greet_duration(gesture_duration(name, seconds));
     }
 
     pub fn set_position(&mut self, position: WorldPoint) {
@@ -1301,6 +1319,7 @@ impl PetRuntime {
             | BehaviorState::Work
             | BehaviorState::WaitingForUser
             | BehaviorState::Celebrate
+            | BehaviorState::Greet
             | BehaviorState::Sad
             | BehaviorState::Spark
             | BehaviorState::Wake
@@ -1317,6 +1336,17 @@ impl PetRuntime {
             }
         }
         false
+    }
+}
+
+/// How long the state behind a gesture lasts, given the track that plays it.
+fn gesture_duration(name: &str, seconds: f64) -> f64 {
+    use crate::behavior::timing::{CELEBRATE, FULL_CELEBRATE};
+    let borrowed = crate::animation::PetdexState::Waving.track_names().contains(&name);
+    if borrowed || !seconds.is_finite() {
+        CELEBRATE
+    } else {
+        seconds.clamp(CELEBRATE, FULL_CELEBRATE)
     }
 }
 

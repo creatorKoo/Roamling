@@ -44,6 +44,8 @@ public enum PetCapabilityMapping {
             return .paw
         case .celebrate:
             return .celebrate
+        case .greet:
+            return .greet
         case .sad:
             return .fail
         case .sleep:

@@ -287,6 +287,7 @@ public final class RoamlingRuntime: PetOverlayInputHandling {
             caught: Self.caughtTransitionDuration(of: initialAsset),
             dragged: Self.draggedCycleDuration(of: initialAsset)
         )
+        announceGestures(of: initialAsset)
         core.setNextWanderAt(now() + 2.2)
         // The first asset was made before the stored colour was read, in the
         // bundle's own colours. Without this the menu ticked the remembered
@@ -813,11 +814,14 @@ public final class RoamlingRuntime: PetOverlayInputHandling {
         if output.persistPosition { persistPosition() }
 
         overlay.setInteractionEnabled(output.interactionEnabled)
+        // The time since the last tick was spent on the picture that was up, so
+        // it is spent before the new one goes on; the other way round every new
+        // track began a tick in.
+        animationPlayer.update(deltaTime: output.deltaTime * output.locomotionRate)
         updateAnimation(
             capability: output.capability,
             pointerDegrees: output.lookDirectionDegrees
         )
-        animationPlayer.update(deltaTime: output.deltaTime * output.locomotionRate)
         overlay.setEffects(core.effectFrames)
         overlay.setPosition(output.position)
         renderCurrentFrame()
@@ -1124,6 +1128,7 @@ public final class RoamlingRuntime: PetOverlayInputHandling {
             caught: Self.caughtTransitionDuration(of: newAsset),
             dragged: Self.draggedCycleDuration(of: newAsset)
         )
+        announceGestures(of: newAsset)
         updateAnimation(
             capability: PetCapabilityMapping.capability(
                 for: core.state,
@@ -1140,6 +1145,16 @@ public final class RoamlingRuntime: PetOverlayInputHandling {
     private static func caughtTransitionDuration(of asset: PetAsset) -> TimeInterval {
         guard let track = asset.resolver.resolve(.caught), !track.loops else { return 0 }
         return min(track.frames.reduce(0) { $0 + $1.duration }, 0.8)
+    }
+
+    /// How long the cheer and the wave last depends on what this pet drew for them.
+    private func announceGestures(of asset: PetAsset) {
+        if let track = asset.resolver.resolve(.celebrate) {
+            core.setCelebrateTrack(name: track.name, seconds: track.frames.reduce(0) { $0 + $1.duration })
+        }
+        if let track = asset.resolver.resolve(.greet) {
+            core.setGreetTrack(name: track.name, seconds: track.frames.reduce(0) { $0 + $1.duration })
+        }
     }
 
     private static func draggedCycleDuration(of asset: PetAsset) -> TimeInterval {

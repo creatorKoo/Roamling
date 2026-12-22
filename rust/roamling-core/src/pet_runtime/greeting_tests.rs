@@ -6,7 +6,7 @@
 //! clock restarted by the unlock that brings the pet back.
 
 use super::*;
-use crate::behavior::timing::{CELEBRATE, FULL_STRETCH, WAKE};
+use crate::behavior::timing::{CELEBRATE, FULL_CELEBRATE, FULL_STRETCH, WAKE};
 use greeting::{MORNING_ASLEEP_SECONDS, MORNING_STAGGER_SECONDS};
 
 const UNLOCK: f64 = 1_000.0;
@@ -76,30 +76,71 @@ fn found_asleep_then_gets_up_and_waves_once() {
     assert_eq!(
         &states(&seen)[..5],
         &[BehaviorState::Sleep, BehaviorState::Wake, BehaviorState::Stretch,
-          BehaviorState::Celebrate, BehaviorState::Idle],
+          BehaviorState::Greet, BehaviorState::Idle],
         "{seen:?}",
     );
     assert_eq!(seen[0].2, PetCapability::Sleep, "the curl is what the unlock shows");
     let wake = entered(&seen, BehaviorState::Wake);
     assert!((wake - UNLOCK - MORNING_ASLEEP_SECONDS).abs() <= STEP, "woke at {wake}");
-    let wave = entered(&seen, BehaviorState::Celebrate);
+    let wave = entered(&seen, BehaviorState::Greet);
     assert!((wave - wake - WAKE - FULL_STRETCH).abs() <= 2.0 * STEP, "waved at {wave}");
     assert_eq!(
-        seen.iter().find(|(_, s, _)| *s == BehaviorState::Celebrate).unwrap().2,
-        PetCapability::Celebrate,
+        seen.iter().find(|(_, s, _)| *s == BehaviorState::Greet).unwrap().2,
+        PetCapability::Greet,
     );
     let idle = seen.iter().rev().find(|(_, s, _)| *s == BehaviorState::Idle).unwrap().0;
     assert!((idle - wave - CELEBRATE).abs() <= 2.0 * STEP, "stood at {idle}");
-    assert_eq!(states(&seen).iter().filter(|s| **s == BehaviorState::Celebrate).count(), 1);
+    assert_eq!(states(&seen).iter().filter(|s| **s == BehaviorState::Greet).count(), 1);
 }
 
 #[test]
 fn the_wave_is_followed_by_stillness_not_a_walk() {
     let mut pet = phone_pet();
     pet.greet_morning(UNLOCK, 0);
-    let wave = entered(&run(&mut pet, UNLOCK, UNLOCK + 4.0), BehaviorState::Celebrate);
+    let wave = entered(&run(&mut pet, UNLOCK, UNLOCK + 4.0), BehaviorState::Greet);
     let after = run(&mut pet, UNLOCK + 4.0 + STEP, wave + CELEBRATE + 0.7);
     assert!(!states(&after).contains(&BehaviorState::Wander), "{after:?}");
+}
+
+/// The built-in wave is longer than the Petdex row. The state has to wait for
+/// it, and the stillness after it has to start from its end.
+#[test]
+fn a_longer_wave_of_its_own_is_seen_through() {
+    let mut pet = phone_pet();
+    pet.set_greet_track("greeting", FULL_CELEBRATE);
+    pet.greet_morning(UNLOCK, 0);
+    let up = MORNING_ASLEEP_SECONDS + WAKE + FULL_STRETCH;
+    let until = UNLOCK + up + FULL_CELEBRATE + 0.1;
+    let seen = run(&mut pet, UNLOCK, until);
+    let wave = entered(&seen, BehaviorState::Greet);
+    let idle = seen.iter().rev().find(|(_, s, _)| *s == BehaviorState::Idle).unwrap().0;
+    assert!((idle - wave - FULL_CELEBRATE).abs() <= 2.0 * STEP, "stood at {idle}");
+    let after = run(&mut pet, until + STEP, wave + FULL_CELEBRATE + 0.7);
+    assert!(!states(&after).contains(&BehaviorState::Wander), "{after:?}");
+}
+
+/// Only a track of the pet's own stretches the state. The `waving` row under
+/// any of its names is Petdex's 0.7 s, and no track may hold the pet for long.
+#[test]
+fn a_borrowed_wave_keeps_the_petdex_length() {
+    let mut pet = phone_pet();
+    for (name, seconds, expected) in [
+        ("waving", 2.0, CELEBRATE),
+        ("wave", 2.0, CELEBRATE),
+        ("celebrate", 0.4, CELEBRATE),
+        ("celebrate", 0.9, 0.9),
+        ("party", 5.0, FULL_CELEBRATE),
+        ("celebrate", f64::NAN, CELEBRATE),
+        ("celebrate", f64::INFINITY, CELEBRATE),
+    ] {
+        pet.set_celebrate_track(name, seconds);
+        assert_eq!(pet.behavior.celebrate_duration(), expected, "{name} {seconds}");
+        assert_eq!(pet.behavior.greet_duration(), CELEBRATE, "one is not the other");
+    }
+    for (name, seconds, expected) in [("waving", 2.0, CELEBRATE), ("greeting", 1.1, 1.1), ("greeting", 5.0, FULL_CELEBRATE)] {
+        pet.set_greet_track(name, seconds);
+        assert_eq!(pet.behavior.greet_duration(), expected, "{name} {seconds}");
+    }
 }
 
 #[test]
@@ -159,7 +200,7 @@ fn picked_up_while_getting_up_it_does_not_wave_after() {
     pet.pointer_dragged(moved, 40.0, at + 0.1);
     pet.pointer_up(moved, false, at + 0.2);
     let seen = run(&mut pet, at + 0.2, at + 6.0);
-    assert!(!states(&seen).contains(&BehaviorState::Celebrate), "{seen:?}");
+    assert!(!states(&seen).contains(&BehaviorState::Greet), "{seen:?}");
     assert!(pet.morning.is_none());
 }
 
@@ -183,7 +224,7 @@ fn locked_again_before_getting_up_it_wakes_the_ordinary_way_next_time() {
         .collect();
     assert_eq!(seen[0], BehaviorState::Wake);
     assert!(seen.contains(&BehaviorState::Stretch));
-    assert!(!seen.contains(&BehaviorState::Celebrate));
+    assert!(!seen.contains(&BehaviorState::Greet));
 }
 
 #[test]

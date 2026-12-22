@@ -28,6 +28,7 @@ public enum PetCapability: String, CaseIterable, Codable, Hashable, Sendable {
     case caught
     case dragged
     case landing
+    case greet
 }
 
 public extension PetCapability {
@@ -63,7 +64,7 @@ public extension PetCapability {
         case .spark: .jumping
         case .celebrate: .waving
         case .fail: .failed
-        case .sit, .sleep, .gaze, .stretch, .caught, .dragged, .landing: nil
+        case .sit, .sleep, .gaze, .stretch, .caught, .dragged, .landing, .greet: nil
         }
     }
 
@@ -90,6 +91,8 @@ public extension PetCapability {
         case .caught: ["caught"]
         case .dragged: ["dragged"]
         case .landing: ["landing"]
+        // Not `wave`: that is another name for the Petdex row.
+        case .greet: ["greeting", "greet"]
         }
     }
 
@@ -119,6 +122,9 @@ public extension PetCapability {
         case .paw: .meaning(.idle)
         case .spark: .meaning(.celebrate)
         case .celebrate: .meaning(.idle)
+        // Petdex has one wave and means a finished turn by it, so the row is
+        // `celebrate`'s. A pet with nothing drawn for a hello borrows that.
+        case .greet: .meaning(.celebrate)
         case .fail: .meaning(.idle)
         case .stretch: .motion(.idle)
         // A held pet looking up at the cursor reads as held. A jump does not:

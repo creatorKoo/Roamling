@@ -164,6 +164,9 @@ pub enum CompanionReaction {
     LargeCelebrate,
     Sad,
     Calm,
+    /// A hello or a goodbye: the pet waves. Not a celebration, which is for
+    /// something that got finished.
+    Greet,
 }
 
 impl CompanionReaction {

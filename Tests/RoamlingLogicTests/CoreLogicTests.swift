@@ -690,7 +690,7 @@ func coreLogicTests() -> [LogicTest] {
             ]
             let reactions: [CompanionReaction] = [
                 .glance, .observe, .spark, .work, .paw,
-                .smallCelebrate, .largeCelebrate, .sad, .calm
+                .smallCelebrate, .largeCelebrate, .sad, .calm, .greet
             ]
             var compared = 0
 
@@ -2991,7 +2991,7 @@ func coreLogicTests() -> [LogicTest] {
             // moment is what turned a one-second beat into a session-long loop.
             try expect(CompanionReaction.work.isOngoing)
             try expect(CompanionReaction.paw.isOngoing)
-            for moment in [CompanionReaction.observe, .glance, .spark, .smallCelebrate, .largeCelebrate, .sad, .calm] {
+            for moment in [CompanionReaction.observe, .glance, .spark, .smallCelebrate, .largeCelebrate, .sad, .calm, .greet] {
                 try expect(!moment.isOngoing, "\(moment) would be re-applied forever")
             }
         },

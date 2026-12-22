@@ -245,6 +245,7 @@ impl Reactions {
                 CompanionReaction::LargeCelebrate => 6,
                 CompanionReaction::Sad => 7,
                 CompanionReaction::Calm => 8,
+                CompanionReaction::Greet => 9,
             })
     }
 }

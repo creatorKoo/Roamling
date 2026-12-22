@@ -7,7 +7,7 @@
 //! Whether a given unlock is the morning's is `crate::moments`. This is only
 //! the sequence, and it is built out of what the pet already does -- the
 //! curl-up, the wake and stretch of the rest lifecycle, and the wave a
-//! finished agent turn gets. Nothing here draws from the aimlessness, so the
+//! long sitting ends with. Nothing here draws from the aimlessness, so the
 //! recorded session replays unchanged: no desktop shell ever starts one.
 
 use super::*;
@@ -81,12 +81,12 @@ impl PetRuntime {
                 BehaviorState::Wake | BehaviorState::Stretch => {}
                 BehaviorState::Idle => {
                     self.behavior.handle(
-                        BehaviorInput::Reaction(CompanionReaction::SmallCelebrate),
+                        BehaviorInput::Reaction(CompanionReaction::Greet),
                         now,
                     );
                     self.next_wander_at = swift_max(
                         self.next_wander_at,
-                        now + crate::behavior::timing::CELEBRATE + 0.8,
+                        now + self.behavior.greet_duration() + 0.8,
                     );
                     self.morning = None;
                 }
