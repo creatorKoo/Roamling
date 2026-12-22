@@ -9,6 +9,7 @@ use super::*;
 use crate::activity::{ActivitySourceType, CompanionEventKind};
 use crate::behavior::timing::{FULL_CELEBRATE, SAD};
 use crate::source_state::{Milestone, SourceLevel, StateDeclaration};
+use crate::world::FocusSnapshot;
 
 const STEP: f64 = 1.0 / 30.0;
 const EDITOR: &str = "app:editor";
@@ -156,4 +157,73 @@ fn the_next_turn_does_not_wait_for_the_cheer() {
     let seen = run(&mut pet, Some((EDITOR, SourceLevel::Active, false)), 112.4, 112.6);
     assert_eq!(seconds(&seen, BehaviorState::Celebrate), 0.0, "the next turn does not wait: {seen:?}");
     assert_eq!(pet.activity.active_source_id(), Some("claude-code:s"));
+}
+
+/// A tool that fails while the pet is still on its way over. It stops, slumps
+/// for as long as the slump lasts, and then walks the rest. Two things used to
+/// cut it: what the walk was going to end with, one tick later, and behind that
+/// the seat review, which sends a pet standing short of the window on again.
+#[test]
+fn a_tool_that_fails_during_the_walk_over_is_slumped_at_before_walking_on() {
+    for (kind, app) in [
+        (CompanionEventKind::ActivityStarted, None),
+        (CompanionEventKind::Inspecting, None),
+        (CompanionEventKind::HighIntensity, None),
+        (CompanionEventKind::AttentionRequired, None),
+        (CompanionEventKind::HighIntensity, Some((EDITOR, SourceLevel::Active, true))),
+    ] {
+        let mut pet = walking_over(kind, app);
+        let stopped_at = pet.position();
+        event(&mut pet, CompanionEventKind::Setback, 101.0);
+        let seen = run(&mut pet, app, 101.0, 101.0 + SAD - STEP);
+        assert!(seen.iter().all(|(_, worn)| *worn == BehaviorState::Sad), "{kind:?} app {}: {seen:?}", app.is_some());
+        assert!(pet.position().distance(stopped_at) < 10.0, "{kind:?}: slid while slumping");
+
+        let seen = run(&mut pet, app, 101.0 + SAD, 110.0);
+        assert!(seconds(&seen, BehaviorState::Sad) <= 2.0 * STEP, "{kind:?}: slumped twice");
+        assert!(seconds(&seen, BehaviorState::TravelToInterest) > 1.0, "{kind:?}: never walked on");
+        for owed in [BehaviorState::Spark, BehaviorState::Work, BehaviorState::WaitingForUser] {
+            assert_eq!(seconds(&seen, owed), 0.0, "{kind:?}: {owed:?} came late");
+        }
+        assert!(pet.placement.is_seated() && pet.position().x > 550.0, "{kind:?}: not beside the window");
+        assert_eq!(pet.activity.active_source_id(), Some("claude-code:s"), "{kind:?}: let go of the agent");
+    }
+}
+
+/// Stopped on the line being typed, it leaves at the next review as it always
+/// has: a slump is a moment, standing on the user's work is a condition.
+#[test]
+fn a_slump_on_the_users_caret_gives_way() {
+    let mut pet = walking_over(CompanionEventKind::HighIntensity, None);
+    let stopped_at = pet.position();
+    let screen = WorldRect::new(0.0, 0.0, 1280.0, 800.0);
+    let caret = WorldRect::new(stopped_at.x, stopped_at.y, 2.0, 18.0);
+    event(&mut pet, CompanionEventKind::Setback, 101.0);
+    let mut slumped = 0.0;
+    for i in 0..60 {
+        let now = 101.0 + f64::from(i) * STEP;
+        pet.begin_tick(now);
+        let state = pet.finish_tick(&TickInput {
+            now, pointer: WorldPoint::new(-1000.0, -1000.0),
+            primary_button_down: false, user_idle_duration: 0.0,
+            capture_authorized: false, focus_authorized: true, did_query_focus: true,
+            queried_focus: Some(FocusSnapshot::new(Some(screen), None, Some(caret), 0.9)),
+            pointer_is_over_pet: false, affection_held: false,
+        }).state;
+        if state == BehaviorState::Sad {
+            slumped += STEP;
+        }
+    }
+    assert!(slumped < 0.6, "stood on the caret slumping for {slumped:.2} s");
+    assert!(pet.position().distance(stopped_at) > 60.0, "still on the caret");
+}
+
+/// Part of the way to the agent's window, with what `kind` asked for still owed.
+fn walking_over(kind: CompanionEventKind, app: Option<(&str, SourceLevel, bool)>) -> PetRuntime {
+    let mut pet = desk_pet();
+    pet.movement.teleport(WorldPoint::new(100.0, 400.0), true);
+    event(&mut pet, kind, 100.0);
+    run(&mut pet, app, 100.0, 100.97);
+    assert_eq!(pet.state(), BehaviorState::TravelToInterest, "{kind:?}: not walking");
+    pet
 }

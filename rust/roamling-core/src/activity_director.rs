@@ -108,6 +108,9 @@ pub struct ActivityDirector {
     /// Off in the ported contract, on in the shipping runtime. See
     /// `resuming_after_approval`.
     resumes_after_approval: bool,
+    /// Off in the ported contract, on in the shipping runtime. See
+    /// `dropping_arrival_on_setback`.
+    drops_arrival_on_setback: bool,
 }
 
 impl ActivityDirector {
@@ -131,6 +134,14 @@ impl ActivityDirector {
 
     pub fn keeping_pending_current(mut self) -> Self {
         self.keeps_pending_current = true;
+        self
+    }
+
+    /// A tool that fails while the pet is walking over ends what the walk was
+    /// going to finish with. Owed any longer, the hop or the work goes on over
+    /// the slump one tick in, and nobody sees the pet notice the failure.
+    pub fn dropping_arrival_on_setback(mut self) -> Self {
+        self.drops_arrival_on_setback = true;
         self
     }
 
@@ -600,6 +611,9 @@ impl ActivityDirector {
                 // The trip is off but the window is still the one being
                 // watched, so the hint stays and the seat keeps being judged
                 // where the pet is.
+                if self.drops_arrival_on_setback {
+                    self.arrival_reaction = None;
+                }
                 effects.push(ActivityEffect::SettleInPlace {
                     source_id: event.source_id.clone(),
                 });

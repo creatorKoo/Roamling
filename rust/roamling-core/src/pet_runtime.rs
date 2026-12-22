@@ -303,7 +303,8 @@ impl PetRuntime {
             ),
             activity: ActivityDirector::default()
                 .keeping_pending_current()
-                .resuming_after_approval(),
+                .resuming_after_approval()
+                .dropping_arrival_on_setback(),
             tuning,
             rng: Aimlessness::new(seed),
             displays: Vec::new(),
@@ -1273,6 +1274,17 @@ impl PetRuntime {
     /// gets replaced by the `observe` fallback on the tick it was played.
     fn apply_intent(&mut self, intent: &PlacementIntent, now: f64, delta_time: f64) -> bool {
         match intent {
+            // A tool failed on the way over. Where the pet stopped is rarely
+            // beside the window, so the next review sends it on; it finishes
+            // the slump first. The director repeats a travel until it is
+            // taken. Standing on the user's work does not wait.
+            PlacementIntent::Travel(..)
+                if self.behavior.state() == BehaviorState::Sad && !intent.outranks_glance() =>
+            {
+                self.movement.cancel_route(false);
+                self.movement.update_route(delta_time);
+                false
+            }
             PlacementIntent::Travel(destination, _) => {
                 let point = destination.point;
                 self.travel_to_seat(point, now, delta_time)
