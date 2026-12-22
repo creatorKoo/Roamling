@@ -16,6 +16,7 @@ use crate::emptiness::{ComfortPick, VisualEmptiness};
 use crate::geometry::{clamped, swift_max, swift_min, WorldPoint, WorldRect, WorldSize};
 use crate::interest::{BasicInterestPositionPlanner, InterestDestination, SeatEvaluation};
 use crate::safe_zone::BasicSafeZonePlanner;
+use crate::topology::DisplayTopology;
 use crate::world::{DesktopWorldSnapshot, LocationHint};
 
 /// Why the director is sending the pet somewhere.
@@ -150,6 +151,11 @@ pub struct PetSituation {
     /// (`rest.rs`), so the walk to bed has to stay outside it. Zero blocks
     /// nothing, which is what the ported contract gets: it never picks a bed.
     pub pointer_wake_distance: f64,
+    /// A walking pet backs off from a cursor this close, so a walk to a seat
+    /// has to pass outside it. Smaller than the clearance: beyond it a passing
+    /// pet only walks by. Zero blocks nothing -- avoidance off, and what the
+    /// ported contract gets, which never looks at the way to a seat.
+    pub pointer_evade_distance: f64,
     pub walking_speed: f64,
     /// The pointer owns the pet outright: caught, dragged, evading, or close
     /// enough to be reaching for it. Nothing placement decides survives this.
@@ -346,13 +352,27 @@ impl PlacementDirector {
     }
 
     fn destination(&self, hint: &LocationHint, situation: &PetSituation) -> Option<InterestDestination> {
-        let choose = if self.keeps_clear() {
-            BasicInterestPositionPlanner::clear_destination
+        if self.keeps_clear() {
+            BasicInterestPositionPlanner::clear_destination(hint, &situation.world, situation.position,
+                situation.pointer_position, situation.pointer_clearance, situation.object_size,
+                &|seat| walk_passes_pointer(seat, situation))
         } else {
-            BasicInterestPositionPlanner::destination
+            BasicInterestPositionPlanner::destination(hint, &situation.world, situation.position,
+                situation.pointer_position, situation.pointer_clearance, situation.object_size)
+        }
+    }
+
+    /// The cursor has come to lie on what is left of the walk, close enough
+    /// that the pet is about to run into it. Further off it is left alone: a
+    /// hand at work crosses the way all the time, and is gone before the pet
+    /// gets there.
+    fn walk_is_blocked(&self, situation: &PetSituation) -> bool {
+        let (Some(travel), Some(pointer)) = (&self.travel, situation.pointer_position) else {
+            return false;
         };
-        choose(hint, &situation.world, situation.position, situation.pointer_position,
-            situation.pointer_clearance, situation.object_size)
+        self.keeps_clear()
+            && pointer.distance(situation.position) < situation.pointer_clearance
+            && !walk_passes_pointer(travel.destination.point, situation)
     }
 
     pub fn configuration(&self) -> PlacementConfiguration {
@@ -489,8 +509,11 @@ impl PlacementDirector {
             }
         }
 
+        // Off the beat for the same reason: between two reviews the pet walks
+        // from where it notices the cursor to where it backs off from it.
         let is_new = self.seat.is_none() && self.travel.is_none();
         if !(is_new
+            || self.walk_is_blocked(situation)
             || situation.timestamp - self.last_review_at >= self.configuration.review_interval)
         {
             return self.carried.clone();
@@ -693,7 +716,7 @@ impl PlacementDirector {
         if evaluation.covers_caret {
             return Some(PlacementTravelReason::CoveringCaret);
         }
-        if self.travel.is_some() && evaluation.pointer_blocked {
+        if self.travel.is_some() && (evaluation.pointer_blocked || self.walk_is_blocked(situation)) {
             return Some(PlacementTravelReason::SeatUnderPointer);
         }
         if let Some(emptiness) = evaluation.emptiness {
@@ -1159,6 +1182,27 @@ impl PlacementDirector {
         }
         points
     }
+}
+
+/// How far outside the evade distance the way to a seat has to stay. A walk
+/// that grazes the line would cross it as often as not.
+const WALK_PAST_SCALE: f64 = 1.1;
+
+/// Whether the walk to a seat gets past the cursor without the pet backing off
+/// from it. Follows the route the runtime will take, because a seat on another
+/// display is reached through the seam and not in a straight line.
+fn walk_passes_pointer(seat: WorldPoint, situation: &PetSituation) -> bool {
+    let Some(pointer) = situation.pointer_position else { return true };
+    if !(situation.pointer_evade_distance > 0.0) {
+        return true;
+    }
+    let clearance = situation.pointer_evade_distance * WALK_PAST_SCALE;
+    let mut from = situation.position;
+    DisplayTopology::new(situation.world.displays.clone())
+        .route(from, seat)
+        .waypoints
+        .into_iter()
+        .all(|next| walk_keeps_clear(std::mem::replace(&mut from, next), next, pointer, clearance))
 }
 
 /// Whether the straight walk from `from` to `to` stays `clearance` away from

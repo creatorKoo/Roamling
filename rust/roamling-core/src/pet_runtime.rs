@@ -35,6 +35,8 @@ mod moment_tests;
 #[cfg(test)]
 mod movement_policy_tests;
 #[cfg(test)]
+mod parked_cursor_tests;
+#[cfg(test)]
 mod rest_tests;
 #[cfg(test)]
 mod restart_tests;
@@ -1177,6 +1179,11 @@ impl PetRuntime {
             // The distance the rest lifecycle wakes at, which is the pointer
             // model's and does not care whether avoidance is on.
             pointer_wake_distance: self.pointer_model.configuration().awareness_distance,
+            pointer_evade_distance: if self.is_pointer_avoidance_enabled {
+                self.pointer_model.configuration().slow_evade_distance
+            } else {
+                0.0
+            },
             walking_speed: self.walking_speed(),
             // Being petted owns the pet outright, and is not a glance: a
             // glance is something the pet tires of, and this is not.

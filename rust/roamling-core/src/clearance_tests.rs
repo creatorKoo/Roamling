@@ -100,6 +100,7 @@ fn situation(world: DesktopWorldSnapshot, position: WorldPoint) -> PetSituation 
         pointer_position: None,
         pointer_clearance: 0.0,
         pointer_wake_distance: 0.0,
+        pointer_evade_distance: 0.0,
         walking_speed: 120.0,
         is_pointer_owned: false,
         is_pointer_watching: false,
@@ -172,7 +173,7 @@ fn agent_seats_put_clearance_before_bottom_and_caret_preferences() {
     let old =
         BasicInterestPositionPlanner::destination(&hint, &world, current, None, 0.0, SIZE).unwrap();
     let chosen =
-        BasicInterestPositionPlanner::clear_destination(&hint, &world, current, None, 0.0, SIZE)
+        BasicInterestPositionPlanner::clear_destination(&hint, &world, current, None, 0.0, SIZE, &|_| true)
             .unwrap();
     let map = ClearanceMap::new(world.luminance.as_ref().unwrap());
     assert!(map.improves(old.point, chosen.point, SIZE));
@@ -185,7 +186,7 @@ fn no_capture_keeps_permission_free_destinations() {
     let hint = LocationHint::new(Some(world.displays[0].frame), 1.0);
     let current = WorldPoint::new(1152.0, 704.0);
     assert_eq!(
-        BasicInterestPositionPlanner::clear_destination(&hint, &world, current, None, 0.0, SIZE),
+        BasicInterestPositionPlanner::clear_destination(&hint, &world, current, None, 0.0, SIZE, &|_| true),
         BasicInterestPositionPlanner::destination(&hint, &world, current, None, 0.0, SIZE)
     );
     assert_eq!(
@@ -348,7 +349,7 @@ fn rest_sparse_content_on_a_holdable_seat_does_not_start_sitting() {
     let evaluation = BasicInterestPositionPlanner::evaluate_seat(point, &hint, &world, point, None, 0.0, SIZE).unwrap();
     assert!(evaluation.emptiness.unwrap() >= 0.55, "body average: {:?}", evaluation.emptiness);
     assert!(ClearanceMap::new(world.luminance.as_ref().unwrap()).distance(point, SIZE).unwrap() < 0.0);
-    assert!(BasicInterestPositionPlanner::clear_destination(&hint, &world, point, None, 0.0, SIZE).is_none());
+    assert!(BasicInterestPositionPlanner::clear_destination(&hint, &world, point, None, 0.0, SIZE, &|_| true).is_none());
     let mut pet = pet(&world, point);
     pet.handle_activity_event(CompanionEvent::new("work", "codex:turn", 100.0,
         CompanionEventKind::HighIntensity, 1.0, Some(hint)), 100.0);
@@ -370,7 +371,7 @@ fn rest_sparse_content_moves_once_to_an_agent_seat_then_sleeps_there() {
     let evaluation = BasicInterestPositionPlanner::evaluate_seat(origin, &hint, &world, origin, None, 0.0, SIZE).unwrap();
     assert!(evaluation.emptiness.unwrap() >= 0.55);
     assert!(ClearanceMap::new(world.luminance.as_ref().unwrap()).distance(origin, SIZE).unwrap() < 0.0);
-    assert!(BasicInterestPositionPlanner::clear_destination(&hint, &world, origin, None, 0.0, SIZE).is_some());
+    assert!(BasicInterestPositionPlanner::clear_destination(&hint, &world, origin, None, 0.0, SIZE, &|_| true).is_some());
     let mut pet = pet(&world, origin);
     pet.handle_activity_event(CompanionEvent::new("work", "codex:turn", 100.0,
         CompanionEventKind::HighIntensity, 1.0, Some(hint)), 100.0);

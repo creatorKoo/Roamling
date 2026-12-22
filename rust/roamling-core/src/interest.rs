@@ -115,21 +115,25 @@ impl BasicInterestPositionPlanner {
         object_size: WorldSize,
     ) -> Option<InterestDestination> {
         Self::choose_destination(hint, world, current_position, pointer_position,
-            pointer_clearance, object_size, PlacementPolicy::PortedContract)
+            pointer_clearance, object_size, PlacementPolicy::PortedContract, &|_| true)
     }
 
+    /// `reachable` drops the seats the pet could not walk to. Asked before the
+    /// seats are ranked by room, so that when the roomiest are all cut off the
+    /// next ones down are still found.
     pub(crate) fn clear_destination(
         hint: &LocationHint, world: &DesktopWorldSnapshot, current_position: WorldPoint,
         pointer_position: Option<WorldPoint>, pointer_clearance: f64, object_size: WorldSize,
+        reachable: &dyn Fn(WorldPoint) -> bool,
     ) -> Option<InterestDestination> {
         Self::choose_destination(hint, world, current_position, pointer_position,
-            pointer_clearance, object_size, PlacementPolicy::ClearOfContent)
+            pointer_clearance, object_size, PlacementPolicy::ClearOfContent, reachable)
     }
 
     fn choose_destination(
         hint: &LocationHint, world: &DesktopWorldSnapshot, current_position: WorldPoint,
         pointer_position: Option<WorldPoint>, pointer_clearance: f64, object_size: WorldSize,
-        policy: PlacementPolicy,
+        policy: PlacementPolicy, reachable: &dyn Fn(WorldPoint) -> bool,
     ) -> Option<InterestDestination> {
         let prefer_clearance = policy == PlacementPolicy::ClearOfContent;
         let plan = Self::make_plan(
@@ -148,6 +152,7 @@ impl BasicInterestPositionPlanner {
             .map(|(point, outside)| Self::evaluate(point, outside, &plan))
             .filter(|evaluation| !evaluation.pointer_blocked)
             .filter(|evaluation| !prefer_clearance || !evaluation.covers_caret)
+            .filter(|evaluation| reachable(evaluation.point))
             .collect();
 
         if prefer_clearance {

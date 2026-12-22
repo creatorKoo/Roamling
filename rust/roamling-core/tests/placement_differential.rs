@@ -147,6 +147,7 @@ fn situation(input: &[f64], scene: &Scene) -> PetSituation {
         pointer_clearance: input[8],
         // Not in the recorded situations: the ported contract never picks a bed.
         pointer_wake_distance: 0.0,
+        pointer_evade_distance: 0.0,
         walking_speed: input[9],
         is_pointer_owned: input[10] == 1.0,
         is_pointer_watching: input[11] == 1.0,
