@@ -29,6 +29,8 @@ mod greeting_tests;
 #[cfg(test)]
 mod hidden_tests;
 #[cfg(test)]
+mod moment_tests;
+#[cfg(test)]
 mod movement_policy_tests;
 #[cfg(test)]
 mod rest_tests;
@@ -42,7 +44,7 @@ mod walk_cut_short_tests;
 use names::{describe, proximity_name, state_name};
 
 use crate::activity::{CompanionEvent, CompanionReaction};
-use crate::activity_director::{ActivityDirector, ActivityEffect};
+use crate::activity_director::{ActivityDirector, ActivityEffect, DeskAccess};
 use crate::behavior::BehaviorController;
 use crate::behavior::{BehaviorInput, BehaviorState};
 use crate::capability::{capability_for, PetCapability};
@@ -639,7 +641,7 @@ impl PetRuntime {
         self.update_morning_greeting(now);
         let effects = self
             .activity
-            .expire_states(self.cannot_react(), now);
+            .expire_states(self.desk_access(), now);
         self.apply_activity(effects, now);
         let effects = self
             .activity
@@ -974,7 +976,7 @@ impl PetRuntime {
         self.luminance_requests.clear();
         let effects =
             self.activity
-                .declare_state(declaration, self.cannot_react(), now);
+                .declare_state(declaration, self.desk_access(), now);
         self.apply_activity(effects, now);
         std::mem::take(&mut self.luminance_requests)
     }
@@ -1199,6 +1201,22 @@ impl PetRuntime {
     /// waits for `Idle`, and routine progress is put back on by the seat.
     fn cannot_react(&self) -> bool {
         self.behavior.state().is_resting() || self.is_waking()
+    }
+
+    /// What a work app is told when it asks for the pet. `Celebrate`, `Sad` and
+    /// `Greet` are the three that say something ended, and nothing re-sends
+    /// them: covered once, they are gone.
+    fn desk_access(&self) -> DeskAccess {
+        if self.cannot_react() {
+            DeskAccess::Resting
+        } else if matches!(
+            self.behavior.state(),
+            BehaviorState::Celebrate | BehaviorState::Sad | BehaviorState::Greet
+        ) {
+            DeskAccess::Telling
+        } else {
+            DeskAccess::Free
+        }
     }
 
     /// Computed before `decide`, so the answer to a sit that ends this tick is

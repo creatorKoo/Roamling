@@ -51,6 +51,19 @@ pub enum ActivityEffect {
     },
 }
 
+/// Whether a state-shaped source may have the pet right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeskAccess {
+    Free,
+    /// Asleep, or still getting up.
+    Resting,
+    /// In the middle of telling the user that something ended: a finished
+    /// turn, a failed one, a goodbye. An agent next in line waits for `Idle`;
+    /// this is the same wait for the desk, which is declared twice a second
+    /// and used to take the seat on the very tick the turn finished.
+    Telling,
+}
+
 /// Routine tool completions are useful as adapter-level evidence but do not
 /// deserve attention changes or visible reactions on their own.
 const ROUTINE_POSITIVE_INTENSITY: f64 = 0.15;
@@ -165,7 +178,7 @@ impl ActivityDirector {
     pub fn declare_state(
         &mut self,
         declaration: StateDeclaration,
-        is_resting: bool,
+        access: DeskAccess,
         now: f64,
     ) -> Vec<ActivityEffect> {
         if let Some(mut transition) = self.states.declare(declaration, now) {
@@ -187,16 +200,16 @@ impl ActivityDirector {
             self.state_transitions
                 .insert(transition.source_id.clone(), transition);
         }
-        self.apply_state_transitions(is_resting, now)
+        self.apply_state_transitions(access, now)
     }
 
     /// Expires state-shaped sources whose declarations stopped arriving.
-    pub fn expire_states(&mut self, is_resting: bool, now: f64) -> Vec<ActivityEffect> {
+    pub fn expire_states(&mut self, access: DeskAccess, now: f64) -> Vec<ActivityEffect> {
         for transition in self.states.expire(now) {
             self.state_transitions
                 .insert(transition.source_id.clone(), transition);
         }
-        self.apply_state_transitions(is_resting, now)
+        self.apply_state_transitions(access, now)
     }
 
     /// The event this arrived as, already located: the caller resolves the
@@ -360,7 +373,7 @@ impl ActivityDirector {
         effects
     }
 
-    fn apply_state_transitions(&mut self, is_resting: bool, now: f64) -> Vec<ActivityEffect> {
+    fn apply_state_transitions(&mut self, access: DeskAccess, now: f64) -> Vec<ActivityEffect> {
         let mut effects = Vec::new();
 
         if self.agent_on_duty(now) {
@@ -371,7 +384,19 @@ impl ActivityDirector {
             return effects;
         }
 
-        if is_resting {
+        if access == DeskAccess::Telling {
+            // Same rule for a sitting that ends inside the agent's last word:
+            // its goodbye would follow the cheer. Only the wave goes; the
+            // departure itself still has a seat to give back.
+            for transition in self.state_transitions.values_mut() {
+                if transition.to == SourceLevel::Away {
+                    transition.milestone = None;
+                }
+            }
+            return effects;
+        }
+
+        if access == DeskAccess::Resting {
             let goodbye_is_waiting = self.state_transitions.values().any(|transition| {
                 reaction_for(transition.source_type, transition)
                     == Some(CompanionReaction::Greet)
@@ -388,6 +413,7 @@ impl ActivityDirector {
             .filter(|(_, transition)| transition.to == SourceLevel::Away)
             .map(|(source_id, _)| source_id.clone())
             .collect();
+        let mut said_goodbye = false;
         for source_id in ended {
             let transition = self
                 .state_transitions
@@ -399,6 +425,7 @@ impl ActivityDirector {
                 // The goodbye is worn where the pet is, before the source lets
                 // go of its seat. It also applies after a prior quiet release.
                 self.apply_reaction(reaction, false, now, &mut effects);
+                said_goodbye = true;
             }
             if owned_seat {
                 self.clear_active(now, &mut effects);
@@ -409,6 +436,11 @@ impl ActivityDirector {
                     self.apply_reaction(CompanionReaction::Calm, false, now, &mut effects);
                 }
             }
+        }
+
+        if said_goodbye {
+            // Whoever is next in front gets the pet once it has been waved.
+            return effects;
         }
 
         let Some(winner) = self.states.winner(now).cloned() else {
@@ -1063,7 +1095,7 @@ mod tests {
         use crate::source_state::Milestone;
 
         let mut director = ActivityDirector::default();
-        let beside = director.declare_state(state(SourceLevel::Beside, None), false, 100.0);
+        let beside = director.declare_state(state(SourceLevel::Beside, None), DeskAccess::Free, 100.0);
         assert!(reactions(&beside).is_empty());
         assert_eq!(director.active_source_id(), Some(HWP));
         assert!(director.has_arrival_reaction());
@@ -1075,7 +1107,7 @@ mod tests {
 
         let active = director.declare_state(
             state(SourceLevel::Active, Some(Milestone::SittingStarted)),
-            false,
+            DeskAccess::Free,
             102.0,
         );
         assert!(reactions(&active).is_empty());
@@ -1094,11 +1126,11 @@ mod tests {
     fn a_state_transition_waits_while_the_pet_rests() {
         let mut director = ActivityDirector::default();
         assert!(director
-            .declare_state(state(SourceLevel::Beside, None), true, 100.0)
+            .declare_state(state(SourceLevel::Beside, None), DeskAccess::Resting, 100.0)
             .is_empty());
         assert_eq!(director.active_source_id(), None);
 
-        director.declare_state(state(SourceLevel::Beside, None), false, 100.5);
+        director.declare_state(state(SourceLevel::Beside, None), DeskAccess::Free, 100.5);
         assert_eq!(director.active_source_id(), Some(HWP));
         assert!(director.has_arrival_reaction());
     }
@@ -1108,18 +1140,18 @@ mod tests {
         use crate::source_state::Milestone;
 
         let mut director = ActivityDirector::default();
-        director.declare_state(state(SourceLevel::Beside, None), false, 100.0);
+        director.declare_state(state(SourceLevel::Beside, None), DeskAccess::Free, 100.0);
         director.deliver_arrival_reaction(false, 100.1);
 
         let waiting = director.declare_state(
             state(SourceLevel::Away, Some(Milestone::SittingEnded)),
-            true,
+            DeskAccess::Resting,
             101.0,
         );
         assert_eq!(waiting, [ActivityEffect::CancelRest]);
         assert_eq!(director.active_source_id(), Some(HWP));
 
-        let goodbye = director.declare_state(state(SourceLevel::Away, None), false, 101.5);
+        let goodbye = director.declare_state(state(SourceLevel::Away, None), DeskAccess::Free, 101.5);
         assert_eq!(reactions(&goodbye), [CompanionReaction::Greet]);
         assert_eq!(director.active_source_id(), None);
     }
@@ -1131,10 +1163,10 @@ mod tests {
         let mut director = agent_at_work(100.0);
         director.declare_state(
             state(SourceLevel::Active, Some(Milestone::SittingStarted)),
-            false,
+            DeskAccess::Free,
             110.0,
         );
-        director.declare_state(state(SourceLevel::Paused, None), false, 111.0);
+        director.declare_state(state(SourceLevel::Paused, None), DeskAccess::Free, 111.0);
         assert_eq!(director.active_source_id(), Some(AGENT));
 
         director.handle_event(
@@ -1152,7 +1184,7 @@ mod tests {
             0.5,
             112.0,
         );
-        director.declare_state(state(SourceLevel::Paused, None), false, 112.5);
+        director.declare_state(state(SourceLevel::Paused, None), DeskAccess::Free, 112.5);
         assert_eq!(director.active_source_id(), Some(HWP));
         assert_eq!(
             reactions(&director.deliver_arrival_reaction(false, 113.0)),
@@ -1163,12 +1195,12 @@ mod tests {
         let mut director = agent_at_work(200.0);
         director.declare_state(
             state(SourceLevel::Active, Some(Milestone::SittingStarted)),
-            false,
+            DeskAccess::Free,
             210.0,
         );
         let ended = director.declare_state(
             state(SourceLevel::Away, Some(Milestone::SittingEnded)),
-            false,
+            DeskAccess::Free,
             211.0,
         );
         assert!(ended.is_empty());
@@ -1188,7 +1220,7 @@ mod tests {
             212.0,
         );
         assert!(director
-            .declare_state(state(SourceLevel::Away, None), false, 212.5)
+            .declare_state(state(SourceLevel::Away, None), DeskAccess::Free, 212.5)
             .is_empty());
         assert_eq!(director.active_source_id(), None);
     }
