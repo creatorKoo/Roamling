@@ -84,25 +84,47 @@ impl Agent {
 /// build 1803. Let that native executable discard the response: a shell's
 /// `>NUL` creates a regular file under Git Bash, while `/dev/null` redirection
 /// is not portable to PowerShell. `--silent` suppresses curl's diagnostics.
+///
+/// **It always succeeds.** With the pet off, curl gives up on the closed port
+/// and exits 28, which the agent reports as a failed hook on every tool call --
+/// and Claude Code without Git Bash refuses the call itself. macOS says
+/// `|| true`, which Windows PowerShell cannot parse; `; exit 0` means the same
+/// to Git Bash and to PowerShell.
+///
+/// Claude Code 2.0 ran hooks in `cmd.exe`, where neither `;` nor `#` is syntax
+/// and the tail becomes more URLs. The space keeps `;` out of ours, and
+/// `--fail-early` stops curl there rather than posting the payload to a host
+/// called "exit".
 pub fn command(agent: Agent, token: &str) -> String {
     format!(
-        "curl.exe --silent --output NUL --connect-timeout 0.15 --max-time 0.3 \
+        "curl.exe --silent --fail-early --output NUL --connect-timeout 0.15 --max-time 0.3 \
          --request POST --header \"Content-Type: application/json\" \
          --header \"{TOKEN_HEADER}: {token}\" --data-binary \"@-\" \
-         \"{}\" # {}",
+         \"{}\" ; exit 0 # {}",
         agent.endpoint(),
         agent.marker()
     )
 }
 
 fn handler(agent: Agent, token: &str) -> Value {
-    json!({ "type": "command", "command": command(agent, token), "timeout": 2 })
+    let mut entry = json!({ "type": "command", "command": command(agent, token), "timeout": 2 });
+    // `exit 0` cannot answer for a shell killed at the timeout, and a cold
+    // PowerShell can take that long to start. Codex carries on by default.
+    if agent == Agent::ClaudeCode {
+        entry[ON_FAILURE] = json!("continue");
+    }
+    entry
 }
 
+/// What Claude Code does with the tool call when the hook fails or times out.
+/// Unset, it blocks the call on a machine without Git Bash.
+const ON_FAILURE: &str = "onFailure";
+
 fn is_current(agent: Agent, token: &str, entry: &Value) -> bool {
-    entry.get("type").and_then(Value::as_str) == Some("command")
-        && entry.get("command").and_then(Value::as_str) == Some(command(agent, token).as_str())
-        && entry.get("timeout").and_then(Value::as_i64) == Some(2)
+    let ours = handler(agent, token);
+    ["type", "command", "timeout", ON_FAILURE]
+        .iter()
+        .all(|field| entry.get(field) == ours.get(field))
 }
 
 /// Also matches the legacy `http` handler, so an install from an older version
@@ -346,8 +368,39 @@ mod tests {
         assert!(built.contains(TOKEN_HEADER));
         assert!(built.contains("roamling-claude-code-hook"));
         assert!(built.contains("127.0.0.1:47831/v1/hooks/claude-code"));
-        assert!(built.contains("--silent --output NUL"));
+        assert!(built.contains("--silent --fail-early --output NUL"));
+        assert!(built.contains("/v1/hooks/claude-code\" ; exit 0 # "));
         assert!(!built.contains('>'), "the shell must not open an output file");
+    }
+
+    /// The install every Windows user has today: it works while the pet runs and
+    /// fails every hook while it does not, so the menu has to offer the repair.
+    #[test]
+    fn an_install_that_fails_with_the_pet_off_is_repairable() {
+        for agent in [Agent::ClaudeCode, Agent::Codex] {
+            let failing = json!({
+                "type": "command",
+                "command": command(agent, "test-token").replace(" ; exit 0", ""),
+                "timeout": 2
+            });
+            assert!(is_ours(agent, &failing));
+            assert!(!is_current(agent, "test-token", &failing));
+        }
+    }
+
+    /// Without the field, a hook cut off at its timeout blocks the tool call on
+    /// a machine without Git Bash. Codex carries on unless told to block, so its
+    /// handler stays as it is.
+    #[test]
+    fn only_claude_code_is_told_to_carry_on_past_a_failed_hook() {
+        let claude = handler(Agent::ClaudeCode, "test-token");
+        assert_eq!(claude[ON_FAILURE], "continue");
+        assert!(handler(Agent::Codex, "test-token").get(ON_FAILURE).is_none());
+
+        let mut blocking = claude;
+        blocking.as_object_mut().unwrap().remove(ON_FAILURE);
+        assert!(is_ours(Agent::ClaudeCode, &blocking));
+        assert!(!is_current(Agent::ClaudeCode, "test-token", &blocking));
     }
 
     #[test]
@@ -358,9 +411,9 @@ mod tests {
             for event in agent.installed_events() {
                 let entry = &mut hooks[*event][0]["hooks"][0];
                 let legacy_command = command(agent, "test-token")
-                    .replace(" --output NUL", "")
+                    .replace(" --fail-early --output NUL", "")
                     .replace("\"@-\"", "@-")
-                    .replace(" # ", " >NUL 2>&1 # ");
+                    .replace(" ; exit 0 # ", " >NUL 2>&1 # ");
                 entry["command"] = json!(legacy_command);
                 assert!(is_ours(agent, entry));
                 assert!(!is_current(agent, "test-token", entry));

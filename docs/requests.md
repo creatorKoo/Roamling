@@ -1429,7 +1429,14 @@
     않고, 걷는 중에 커서가 바로 앞을 막으면 다른 자리로 돌리거나 그 자리에 선다. 무작위 배치 500번에서 27번(56회) 부딪치던 것이 0번.
     커서가 창 쪽을 통째로 가리면(500번 중 4번) 선 자리에서 인사하고, 커서가 치워지면 간다. 커서를 **돌아서** 가는 길은 넣지 않았다.
     규칙은 `placement.md` §3.2.6, 시험은 `pet_runtime/parked_cursor_tests.rs`.
-  - **펫이 꺼져 있으면 Claude Code 훅이 매번 실패한다**(종료 코드 28). `roamling-agent/src/installer.rs` `command`. macOS는 `|| true`로 삼킨다.
+  - **고침 (2026-12-23)** **펫이 꺼져 있으면 Claude Code 훅이 매번 실패한다**(종료 코드 28, PowerShell에서는 1). Codex 훅도 같은 명령이라
+    같이 실패한다. Git Bash가 없는 Windows에서는 Claude Code가 그 도구 실행을 막는다 — 이것은 Claude Code 문서로만 확인했다. →
+    명령 끝에 `; exit 0`을 붙이고, Claude Code 훅에는 `"onFailure": "continue"`를 넣었다. 실제 Claude Code 2.1.356에서 Git Bash와
+    PowerShell 둘 다 실패가 성공으로 바뀌었고, 새 값을 모르는 옛 버전(2.0.50 · 2.1.200)도 훅을 그대로 돌린다. 훅을 cmd로 돌리는
+    2.0.50에서는 신호만 가고 실패 표시는 남는다. 규칙은 `windows.md`
+    "에이전트 훅 출력", 시험은 `roamling-agent/tests/windows_hook_shells.rs`와 `installer.rs`.
+    - **이미 설치한 훅은 메뉴의 통합 복구…를 눌러야 바뀐다.** Windows는 시작할 때 설정을 다시 쓰지 않는다(macOS는
+      `repairAgentIntegrationsIfNeeded`가 조용히 고친다). Windows도 그렇게 할지는 사용자가 정한다.
 - **코드로 확인한 것** (실물 재현 안 함)
   - **자는 자리를 창이 덮으면 기지개 없이 바로 앉는다.** `pet_runtime/rest.rs` `defer_rest`가 `Sleep`에서 `Calm`을 넣어 `Idle`로
     건너뛴다. R21("일어날때 기지개 무조건")과 어긋난다.

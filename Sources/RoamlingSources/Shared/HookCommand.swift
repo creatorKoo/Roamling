@@ -22,10 +22,11 @@ public enum HookCommand {
 
     /// On Windows, native curl opens the null device itself. Shell redirection
     /// to NUL creates a file in Git Bash; /dev/null is not a PowerShell sink.
-    /// POSIX shells also swallow curl's failure exit status.
+    /// Both swallow curl's failure exit status: a closed companion must not
+    /// surface as a failed hook. Windows PowerShell cannot parse `|| true`.
     private static var silencer: String {
         #if os(Windows)
-        "--output NUL"
+        "--fail-early --output NUL ; exit 0"
         #else
         ">/dev/null 2>&1 || true"
         #endif

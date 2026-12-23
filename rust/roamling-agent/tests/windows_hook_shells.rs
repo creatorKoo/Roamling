@@ -6,6 +6,7 @@
 use roamling_agent::{installer, normalize::Agent};
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -13,6 +14,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 // Exercise the generated command, including stdin forwarding and a nonempty
 // response. An assertion on its text alone cannot detect a shell-created NUL.
 fn check_shell(executable: PathBuf, args: &[&str]) {
+    // cmd.exe reads its command line raw, and cannot be told to `exit 0` in a
+    // spelling the others share. Delivery is what it is held to.
+    let is_cmd = executable.ends_with("cmd.exe");
     let unique = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -58,7 +62,9 @@ fn check_shell(executable: PathBuf, args: &[&str]) {
                 }
             }
         }
-        assert!(String::from_utf8_lossy(&request).contains("X-Roamling-Token: test-token"));
+        let request = String::from_utf8_lossy(&request);
+        assert!(request.starts_with("POST /v1/hooks/claude-code HTTP/"), "{request}");
+        assert!(request.contains("X-Roamling-Token: test-token"));
         stream
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nresponse")
             .unwrap();
@@ -66,9 +72,14 @@ fn check_shell(executable: PathBuf, args: &[&str]) {
     let command = installer::command(Agent::ClaudeCode, "test-token")
         .replace("127.0.0.1:47831", &address.to_string());
     let run = |command: &str| {
-        let mut child = Command::new(&executable)
-            .args(args)
-            .arg(command)
+        let mut shell = Command::new(&executable);
+        shell.args(args);
+        if is_cmd {
+            shell.raw_arg(format!("\"{command}\""));
+        } else {
+            shell.arg(command);
+        }
+        let mut child = shell
             .current_dir(&folder)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -82,7 +93,7 @@ fn check_shell(executable: PathBuf, args: &[&str]) {
     };
     let output = run(&command);
     let served = server.join();
-    assert!(output.status.success(), "{executable:?}: {output:?}");
+    assert!(is_cmd || output.status.success(), "{executable:?}: {output:?}");
     served.unwrap();
     assert!(output.stdout.is_empty(), "response leaked: {output:?}");
     assert!(output.stderr.is_empty(), "diagnostics leaked: {output:?}");
@@ -92,8 +103,10 @@ fn check_shell(executable: PathBuf, args: &[&str]) {
         "hook created a file"
     );
 
-    // The receiver is now closed. Curl must still be quiet and leave cwd clean.
+    // The receiver is now closed, as it is whenever the pet is not running. The
+    // hook must still succeed, be quiet and leave cwd clean.
     let failed = run(&command);
+    assert!(is_cmd || failed.status.success(), "{executable:?}: {failed:?}");
     assert!(failed.stdout.is_empty(), "{failed:?}");
     assert!(failed.stderr.is_empty(), "{failed:?}");
     assert_eq!(
@@ -110,6 +123,12 @@ fn powershell_hook_forwards_stdin_without_creating_files() {
         "powershell.exe".into(),
         &["-NoProfile", "-NonInteractive", "-Command"],
     );
+}
+
+/// Claude Code 2.0 ran hooks here, where the tail of the command is more URLs.
+#[test]
+fn cmd_hook_still_reaches_the_pet() {
+    check_shell("cmd.exe".into(), &["/d", "/s", "/c"]);
 }
 
 #[test]

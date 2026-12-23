@@ -58,7 +58,7 @@ Win32 타입은 `platform.rs`를 넘지 않는다. Windows에 Swift는 없다: �
 
 ## 에이전트 훅 출력
 
-Windows 훅은 `curl.exe --silent --output NUL`로 응답과 진단 출력을 버린다
+Windows 훅은 `curl.exe --silent --fail-early --output NUL`로 응답과 진단 출력을 버린다
 (`rust/roamling-agent/src/installer.rs::command`, Swift 대조 구현 `HookCommand.silencer`).
 `>NUL` 셸 리다이렉션은 Git Bash에서 프로젝트 안에 파일을 만들므로 쓰지 않는다.
 `--output NUL`은 Windows 네이티브 curl이 널 장치를 직접 열어 Git Bash와 PowerShell에서
@@ -66,6 +66,17 @@ Windows 훅은 `curl.exe --silent --output NUL`로 응답과 진단 출력을 �
 표준입력을 받는 `--data-binary "@-"`도 따옴표로 감싸 PowerShell 구문 해석을 피한다.
 Claude Code는 Windows에서 Git Bash, 없으면 PowerShell로 명령 훅을 실행한다
 ([훅 문서](https://code.claude.com/docs/en/hooks)).
+
+**훅은 항상 성공으로 끝난다.** 펫이 꺼져 있으면 curl이 닫힌 포트를 기다리다 28로 끝나는데, 그대로 두면 Claude
+Code와 Codex가 도구를 쓸 때마다 훅 실패로 적는다. Git Bash가 없는 Windows에서는 더 나쁘다 — Claude Code가 0과 2가
+아닌 코드를 실패로 보고 그 도구 실행을 막는다
+([훅 문서](https://code.claude.com/docs/en/hooks#failed-hooks-on-windows-without-git-bash)). 그래서 명령 끝에
+`; exit 0`을 붙인다. macOS의 `|| true`는 Windows PowerShell 5.1이 구문 오류로 거부한다.
+옛 Claude Code(2.0.50에서 확인)는 훅을 `cmd.exe`로 돌린다. 거기서는 `;`와 `#`이 문법이 아니라 뒤가 전부 curl의 추가
+주소가 된다. 그래서 `;` 앞을 띄워 우리 주소에 붙지 않게 하고, `--fail-early`로 첫 잘못된 주소에서 멈춘다. cmd에서는 신호는
+가지만 종료 코드는 여전히 실패다.
+Claude Code 훅에는 `"onFailure": "continue"`도 넣는다(`installer.rs::handler`). PowerShell이 늦게 떠서 2초 제한에
+걸린 훅은 `exit 0`까지 가지 못하기 때문이다. Codex는 이 값이 없으면 언제나 그대로 진행하므로 Codex 훅에는 넣지 않는다.
 
 이전 명령은 `is_current`에서 `NeedsRepair`로 판정된다. 업데이트한 앱의 Claude Code
 메뉴에서 **통합 복구…**를 실행하면 10개 이벤트의 Roamling 훅이 교체된다. 다른 훅과 설정은 보존하며,
