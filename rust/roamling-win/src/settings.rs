@@ -13,7 +13,7 @@
 //! and interactions all start on.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const ROAMING: &str = "roamling.roaming";
 pub const AVOID_POINTER: &str = "roamling.avoidPointer";
@@ -54,6 +54,9 @@ pub const TUNING_PREFIX: &str = "roamling.runtimeTuning.";
 pub struct Settings {
     values: BTreeMap<String, String>,
     path: Option<PathBuf>,
+    /// The file is there and some of it did not make it into `values`. The
+    /// first write puts a copy aside, or does not happen.
+    unread: bool,
 }
 
 impl Settings {
@@ -68,12 +71,16 @@ impl Settings {
     }
 
     pub(crate) fn load_from(path: Option<PathBuf>) -> Self {
-        let values = path
-            .as_ref()
-            .and_then(|path| std::fs::read_to_string(path).ok())
-            .map(|text| parse(&text))
-            .unwrap_or_default();
-        Self { values, path }
+        let read = path.as_deref().map_or(Ok(None), read);
+        let (values, unread) = match read {
+            Ok(None) => (BTreeMap::new(), false),
+            Ok(Some((text, whole))) => (parse(&text), !whole),
+            Err(error) => {
+                println!("settings: {error}");
+                (BTreeMap::new(), true)
+            }
+        };
+        Self { values, path, unread }
     }
 
     pub fn bool(&self, key: &str, default: bool) -> bool {
@@ -193,10 +200,18 @@ impl Settings {
         }
     }
 
-    fn write(&self) {
+    fn write(&mut self) {
         let Some(path) = self.path.as_ref() else {
             return;
         };
+        // Starting from nothing and saving over a file nobody could read threw
+        // away every choice in it.
+        if self.unread {
+            if path.exists() && std::fs::copy(path, path.with_extension("unread")).is_err() {
+                return;
+            }
+            self.unread = false;
+        }
         let Some(parent) = path.parent() else { return };
         if std::fs::create_dir_all(parent).is_err() {
             return;
@@ -215,6 +230,53 @@ impl Settings {
             let _ = std::fs::rename(&temporary, path);
         }
     }
+}
+
+/// The file's text, and whether that is all of it. `None` is no file at all,
+/// which is a first run rather than a failure.
+///
+/// Another program can hold the file for a moment -- a backup, a scanner -- so
+/// a refusal is asked again before it is believed.
+fn read(path: &Path) -> std::io::Result<Option<(String, bool)>> {
+    let mut attempts = 0;
+    let bytes = loop {
+        match std::fs::read(path) {
+            Ok(bytes) => break bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) if attempts < 10 => {
+                attempts += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(error) => return Err(error),
+        }
+    };
+    Ok(Some(decode(&bytes)))
+}
+
+/// Ours is UTF-8. Someone's editor may have saved it back as UTF-16 (Notepad's
+/// "Unicode", PowerShell's `Out-File`) or in the machine's own code page, where
+/// only the lines written in plain ASCII still mean what they say.
+fn decode(bytes: &[u8]) -> (String, bool) {
+    let wide = |unit: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = bytes[2..].chunks_exact(2).map(|pair| unit([pair[0], pair[1]])).collect();
+        match String::from_utf16(&units) {
+            Ok(text) => (text, true),
+            Err(_) => (String::from_utf16_lossy(&units), false),
+        }
+    };
+    let (text, whole) = match bytes {
+        [0xFF, 0xFE, ..] => wide(u16::from_le_bytes),
+        [0xFE, 0xFF, ..] => wide(u16::from_be_bytes),
+        _ => match std::str::from_utf8(bytes) {
+            Ok(text) => (text.to_string(), true),
+            Err(_) => (String::from_utf8_lossy(bytes).into_owned(), false),
+        },
+    };
+    if whole {
+        return (text, true);
+    }
+    let kept: Vec<&str> = text.lines().filter(|line| !line.contains('\u{fffd}')).collect();
+    (kept.join("\n"), false)
 }
 
 /// `key=value` a line at a time.
@@ -239,6 +301,76 @@ fn parse(text: &str) -> BTreeMap<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn scratch(name: &str) -> (PathBuf, PathBuf) {
+        let directory = std::env::temp_dir().join(format!("roamling-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("settings.txt");
+        (directory, path)
+    }
+
+    #[test]
+    fn a_file_another_program_holds_is_not_replaced_by_an_empty_one() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (directory, path) = scratch("held-settings");
+        let original = "roamling.scale=0.75\nroamling.roaming=false\n";
+        std::fs::write(&path, original).unwrap();
+
+        // Held past every retry, and still held when something is saved.
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+        let mut settings = Settings::load_from(Some(path.clone()));
+        settings.set(AVOID_POINTER, false);
+        drop(held);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+
+        // Let go: what is saved now goes in, and what was there is kept beside.
+        settings.set(INTERACTIONS, false);
+        assert_eq!(std::fs::read_to_string(path.with_extension("unread")).unwrap(), original);
+        assert!(!Settings::load_from(Some(path)).bool(INTERACTIONS, true));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_file_held_for_a_moment_is_read_once_it_is_let_go() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (directory, path) = scratch("briefly-held-settings");
+        std::fs::write(&path, "roamling.scale=0.75\n").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            drop(held);
+        });
+        let mut settings = Settings::load_from(Some(path.clone()));
+        release.join().unwrap();
+        assert_eq!(settings.number(SCALE), Some(0.75));
+        settings.set(ROAMING, false);
+        assert!(!path.with_extension("unread").exists(), "nothing was missed");
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_file_saved_by_another_editor_keeps_its_choices() {
+        let (directory, path) = scratch("reencoded-settings");
+        let text = "roamling.scale=0.75\nroamling.workAppLabel.Hwp.exe=한글\n";
+        let mut utf16 = vec![0xFF, 0xFE];
+        utf16.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+        std::fs::write(&path, utf16).unwrap();
+        let settings = Settings::load_from(Some(path.clone()));
+        assert_eq!(settings.number(SCALE), Some(0.75));
+        assert_eq!(settings.work_app_labels()["hwp.exe"], "한글");
+
+        // The Korean code page: the label is gone, the rest is not, and the
+        // original is kept before anything is written.
+        let mut ansi = b"roamling.scale=0.75\nroamling.workAppLabel.Hwp.exe=".to_vec();
+        ansi.extend([0xC7, 0xD1, 0xB1, 0xDB, b'\n']);
+        std::fs::write(&path, &ansi).unwrap();
+        let mut settings = Settings::load_from(Some(path.clone()));
+        assert_eq!(settings.number(SCALE), Some(0.75));
+        assert!(settings.work_app_labels().is_empty());
+        settings.set(ROAMING, false);
+        assert_eq!(std::fs::read(path.with_extension("unread")).unwrap(), ansi);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn ssal_and_bori_remember_separate_colours_and_white_clears_only_ssal() {
@@ -316,6 +448,7 @@ b=2
 ",
             ),
             path: None,
+            unread: false,
         };
         assert_eq!(settings.number("a"), Some(1.0));
         settings.clear("a");
@@ -349,6 +482,7 @@ b=2
         let missing = Settings {
             values: BTreeMap::new(),
             path: None,
+            unread: false,
         };
         assert_eq!(
             missing.work_apps(),
@@ -358,6 +492,7 @@ b=2
         let empty = Settings {
             values: parse("roamling.workApps=\n"),
             path: None,
+            unread: false,
         };
         assert!(empty.work_apps().is_empty());
     }
@@ -434,6 +569,7 @@ b=2
                  roamling.workAppLabel.hwp.exe=HWP 2024\n",
             ),
             path: None,
+            unread: false,
         };
         assert_eq!(
             settings.work_app_labels(),

@@ -278,7 +278,13 @@ pub fn remove(agent: Agent) -> Result<(), String> {
         return Ok(());
     }
     let mut root = read_root(&path)?;
+    let before = root.clone();
     strip(agent, &mut root);
+    // Nothing of ours: the uninstaller asks about both agents, and someone who
+    // never installed one keeps the file exactly as they wrote it.
+    if root == before {
+        return Ok(());
+    }
     backup_and_write(&path, &root)
 }
 

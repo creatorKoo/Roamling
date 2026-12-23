@@ -17,9 +17,10 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_LBUTTON, VK_LCONTROL,
+    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VIRTUAL_KEY, VK_LBUTTON, VK_LCONTROL,
+    VK_RBUTTON,
 };
-use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, SM_SWAPBUTTON};
 
 /// The world plane is the Windows virtual screen divided by one scale factor.
 ///
@@ -138,7 +139,21 @@ pub fn pointer() -> WorldPoint {
 pub fn primary_button_down() -> bool {
     // The high bit is "currently down"; the low bit is "pressed since last
     // call" and would make the runtime see a click the user already released.
-    unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 }
+    unsafe {
+        let key = primary_button(GetSystemMetrics(SM_SWAPBUTTON) != 0);
+        (GetAsyncKeyState(key.0 as i32) as u16 & 0x8000) != 0
+    }
+}
+
+/// `GetAsyncKeyState` reads the physical button, while `WM_LBUTTONDOWN` follows
+/// the user's choice in Settings. On a left-handed mouse the two disagreed: the
+/// click caught the pet, and the next tick saw nothing held and dropped it.
+fn primary_button(swapped: bool) -> VIRTUAL_KEY {
+    if swapped {
+        VK_RBUTTON
+    } else {
+        VK_LBUTTON
+    }
 }
 
 /// The affection key: left Control, the Windows stand-in for the Mac's left
@@ -241,6 +256,12 @@ mod tests {
             "pointer {pointer:?} is on none of {:?}",
             displays.iter().map(|d| d.frame).collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn a_left_handed_mouse_is_held_by_its_other_button() {
+        assert_eq!(primary_button(false), VK_LBUTTON);
+        assert_eq!(primary_button(true), VK_RBUTTON);
     }
 
     /// Both rectangles go through the same conversion, so the work area has to

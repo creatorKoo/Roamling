@@ -94,6 +94,13 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
 Filename: "{app}\roamling.exe"; Description: "{cm:LaunchProgram}"; \
     Flags: nowait postinstall skipifsilent
 
+[UninstallRun]
+; The hooks live in the user's own Claude Code and Codex settings, where only
+; the program knows which lines are its own. Runs before the files go, and
+; after InitializeUninstall has closed the pet. An upgrade does not come here.
+Filename: "{app}\roamling.exe"; Parameters: "--remove-hooks"; \
+    Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RemoveHooks"
+
 [InstallDelete]
 ; A previous version's updater may have left these beside the executable. The
 ; installer did not create them, so it has to be told about them.

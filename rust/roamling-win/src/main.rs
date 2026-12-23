@@ -70,6 +70,8 @@ const FOCUS_SAMPLE_INTERVAL: f64 = 0.5;
 /// The packaging check's "you have seen enough" timer. Not 1: that one is the
 /// tick, and re-arming it here would change the frame rate instead.
 const SMOKE_TIMER: usize = 2;
+/// `installer/roamling.iss` passes this before it deletes the program.
+const REMOVE_HOOKS_FLAG: &str = "--remove-hooks";
 
 struct App {
     pet: PetRuntime,
@@ -174,6 +176,10 @@ fn main() -> Result<()> {
     //
     // A copy started by an update first waits for the one it replaces, which
     // still holds the claim until it is gone.
+    if std::env::args().any(|argument| argument == REMOVE_HOOKS_FLAG) {
+        remove_hooks();
+        return Ok(());
+    }
     update::wait_for_previous_instance();
     if !claim_single_instance() {
         println!("another copy of Roamling is already running");
@@ -325,6 +331,7 @@ fn main() -> Result<()> {
         tokens.push((agent, token));
     }
     let tokens: [(Agent, String); 2] = [tokens[0].clone(), tokens[1].clone()];
+    repair_hooks(&tokens);
 
     // Whatever a previous run swapped in. Deleted before anything else, and
     // before the check that might stage another one.
@@ -1000,8 +1007,57 @@ fn adopt(app: &mut App, mut asset: PetAsset, package: Option<PathBuf>) {
     }
 }
 
-/// How long the cheer and the wave last depends on what this pet drew for them.
+/// Brings a hook an earlier version installed up to what this one writes, so a
+/// fix to it arrives with the update instead of waiting behind a menu item. An
+/// agent the user never opted into keeps an untouched config.
+/// `AgentIntegration.repairIfNeeded` on the macOS side.
+fn repair_hooks(tokens: &[(Agent, String)]) {
+    for (agent, token) in tokens {
+        if installer::status(*agent, token) == installer::Status::NeedsRepair {
+            match installer::install(*agent, token) {
+                Ok(()) => println!("{} hook brought up to date", agent.display_name()),
+                Err(error) => println!("{} hook not repaired: {error}", agent.display_name()),
+            }
+        }
+    }
+}
+
+/// The program is being uninstalled. Hooks left behind would call a port nobody
+/// answers on every tool use, with nothing left on the machine to remove them.
+fn remove_hooks() {
+    for agent in [Agent::ClaudeCode, Agent::Codex] {
+        if let Err(error) = installer::remove(agent) {
+            println!("{} hook not removed: {error}", agent.display_name());
+        }
+    }
+}
+
+/// Crossing onto a monitor with another scale sends the pet's window
+/// `WM_DPICHANGED` with the desktop exactly as it was. Handling that as a
+/// display change ended the stroll at the seam.
+fn desktop_changed(known: &[DisplaySnapshot], fresh: &[DisplaySnapshot]) -> bool {
+    known != fresh
+}
+
+/// How long a click holds before the pet lands: the grab once, capped because a
+/// pet held for a whole second reads as stuck, then one scramble.
+/// `RoamlingRuntime.caughtTransitionDuration` and `draggedCycleDuration`.
+fn hold_durations(resolver: &AnimationResolver) -> (f64, f64) {
+    let caught = resolver
+        .resolve(roamling_core::PetCapability::Caught)
+        .filter(|track| !track.loops)
+        .map_or(0.0, |track| track.duration().min(0.8));
+    let dragged = resolver
+        .resolve(roamling_core::PetCapability::Dragged)
+        .map_or(0.4, |track| track.duration().clamp(0.3, 0.8));
+    (caught, dragged)
+}
+
+/// How long the grab, the cheer and the wave last depends on what this pet drew
+/// for them.
 fn announce_gestures(pet: &mut PetRuntime, resolver: &AnimationResolver) {
+    let (caught, dragged) = hold_durations(resolver);
+    pet.set_animation_durations(caught, dragged);
     if let Some(track) = resolver.resolve(roamling_core::PetCapability::Celebrate) {
         pet.set_celebrate_track(&track.name, track.duration());
     }
@@ -1564,6 +1620,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         return LRESULT(0);
     }
 
+    // Explorer restarted, or came up after the pet did at sign-in. The new
+    // taskbar knows no icons and asks everyone to add theirs again.
+    if msg == tray::taskbar_created() {
+        println!("taskbar created; tray icon registered: {}", tray::add(hwnd));
+        return LRESULT(0);
+    }
+
     let taken = APP.with(|slot| slot.borrow_mut().take());
     let Some(mut app) = taken else {
         return DefWindowProcW(hwnd, msg, wp, lp);
@@ -1629,8 +1692,10 @@ unsafe fn dispatch(hwnd: HWND, msg: u32, wp: WPARAM, app: &mut App) -> bool {
             WM_DISPLAYCHANGE | WM_DPICHANGED => {
                 let carried = app.pet.position();
                 let fresh = platform::displays();
-                app.displays = fresh.clone();
-                app.pet.handle_display_change(fresh, carried, now);
+                if desktop_changed(&app.displays, &fresh) {
+                    app.displays = fresh.clone();
+                    app.pet.handle_display_change(fresh, carried, now);
+                }
                 true
             }
             _ => false,
@@ -1640,8 +1705,38 @@ unsafe fn dispatch(hwnd: HWND, msg: u32, wp: WPARAM, app: &mut App) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::make_work_app_items;
+    use super::{desktop_changed, hold_durations, make_work_app_items};
+    use roamling_core::animation::standard_tracks;
+    use roamling_core::{AnimationResolver, DisplaySnapshot, WorldRect};
     use std::collections::HashMap;
+
+    fn display(id: &str, x: f64, scale: f64) -> DisplaySnapshot {
+        let frame = WorldRect::new(x, 0.0, 1280.0, 800.0);
+        DisplaySnapshot { id: id.into(), name: id.into(), frame, visible_frame: frame, scale }
+    }
+
+    #[test]
+    fn crossing_a_seam_is_not_a_display_change() {
+        let desktop = [display("laptop", 0.0, 1.5), display("desk", 1280.0, 1.0)];
+        assert!(!desktop_changed(&desktop, &desktop.clone()));
+        assert!(desktop_changed(&desktop, &desktop[..1]), "unplugged");
+        assert!(desktop_changed(&desktop, &[display("laptop", 0.0, 1.25), desktop[1].clone()]), "rescaled");
+        assert!(desktop_changed(&desktop, &[desktop[0].clone(), display("desk", -1280.0, 1.0)]), "moved");
+    }
+
+    /// The numbers the macOS shell works out for the same sheets. Bori's grab
+    /// loops, so it plays once as the scramble; the nine-row contract answers
+    /// with the longer `waiting`, which the cap cuts.
+    #[test]
+    fn a_click_lasts_as_long_as_the_pet_drew_for_it() {
+        let bori = roamling_pet::built_in_mochi().unwrap();
+        let resolver = AnimationResolver::new(bori.tracks.clone(), bori.behavior_mappings.clone());
+        let (caught, dragged) = hold_durations(&resolver);
+        assert!(caught == 0.0 && (dragged - 0.6).abs() < 1e-9, "caught {caught} dragged {dragged}");
+
+        let plain = AnimationResolver::new(standard_tracks(8), Default::default());
+        assert_eq!(hold_durations(&plain), (0.0, 0.8));
+    }
 
     #[test]
     fn work_app_labels_do_not_replace_executable_identifiers() {

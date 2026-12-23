@@ -78,10 +78,15 @@ Code와 Codex가 도구를 쓸 때마다 훅 실패로 적는다. Git Bash가 �
 Claude Code 훅에는 `"onFailure": "continue"`도 넣는다(`installer.rs::handler`). PowerShell이 늦게 떠서 2초 제한에
 걸린 훅은 `exit 0`까지 가지 못하기 때문이다. Codex는 이 값이 없으면 언제나 그대로 진행하므로 Codex 훅에는 넣지 않는다.
 
-이전 명령은 `is_current`에서 `NeedsRepair`로 판정된다. 업데이트한 앱의 Claude Code
-메뉴에서 **통합 복구…**를 실행하면 10개 이벤트의 Roamling 훅이 교체된다. 다른 훅과 설정은 보존하며,
-Windows에서는 앱 시작만으로 설정을 다시 쓰지 않는다 (`installer::status`, `install`, `strip`,
-`rust/roamling-win/src/main.rs`의 `installer::install` 호출).
+이전 명령은 `is_current`에서 `NeedsRepair`로 판정된다. **앱이 켜질 때 그런 훅을 새 것으로 바꾼다**
+(`main.rs::repair_hooks`, 사용자 결정 2026-12-23) — macOS의 `repairAgentIntegrationsIfNeeded`와 같다. 그래서 훅을 고친 버전은
+업데이트만으로 적용된다. 메뉴의 **통합 복구…**도 같은 일을 한다. 훅을 설치한 적 없는 agent의 설정은 건드리지 않고,
+다른 훅과 설정은 보존한다 (`installer::status`, `install`, `strip`).
+
+앱을 제거하면 훅도 걷어 낸다. 제거 프로그램이 파일을 지우기 전에 `roamling.exe --remove-hooks`를 부른다
+(`installer/roamling.iss` `[UninstallRun]`, `main.rs::remove_hooks`). 우리 훅이 없는 설정 파일은 다시 쓰지 않는다
+(`installer::remove`). 제거 프로그램은 설치할 때 만들어지므로, 이 버전의 설치 파일로 한 번 설치한 사본부터 그렇게 한다 —
+자동 업데이트는 exe만 바꾼다.
 
 ## 파일이 놓이는 자리
 
@@ -91,11 +96,24 @@ Windows에서는 앱 시작만으로 설정을 다시 쓰지 않는다 (`install
 | 설정 | `%APPDATA%\Roamling\settings.txt` — 평평한 `key=value`. **키는 macOS와 같다** |
 | 펫 | `$ROAMLING_PET_PATH` → `%APPDATA%\Roamling\Pets` → `~/.codex/pets` → `~/.petdex/pets` |
 
+**설정 파일을 못 읽으면 덮어쓰지 않는다** (`settings.rs` `read` · `decode` · `write`). 다른 프로그램이 잠깐 쥐고 있으면
+0.5초까지 다시 묻는다. 그래도 못 읽었거나 일부만 읽었으면 처음 저장하기 전에 원본을 `settings.unread`로 복사하고, 복사도 못
+하면 저장하지 않는다. 메모장이나 PowerShell이 UTF-16으로 다시 저장한 파일은 그대로 읽는다.
+
 탐색 순서와 설정 키가 macOS와 같은 것은 우연이 아니다 — 규칙이 공유 코어에 있고 셸은 읽고
 쓰기만 한다. 한쪽만 바꾸면 두 플랫폼의 동작이 갈린다.
 
 **진짜 단일 파일이다.** `rust/.cargo/config.toml`이 MSVC 타깃에 `+crt-static`을 걸어 OS 밖
 DLL이 0개다. 그래서 W6이 DLL 수집도 스테이징도 없이 끝났다.
+
+## 셸이 받는 신호 셋
+
+- **`WM_DPICHANGED`는 화면이 바뀌었다는 뜻이 아니다.** 펫의 창이 배율 다른 모니터로 넘어가기만 해도 온다. 모니터 목록이 앞과
+  같으면 아무것도 하지 않는다(`main.rs::desktop_changed`) — 그러지 않으면 산책이 경계에서 끝난다.
+- **`TaskbarCreated`를 받으면 트레이 아이콘을 다시 건다** (`tray::taskbar_created`). 탐색기가 다시 시작했거나, 로그인할 때 펫이
+  작업 표시줄보다 먼저 뜬 경우다.
+- **마우스 좌우를 바꾼 사용자의 "누르고 있음"은 오른쪽 버튼이다** (`platform::primary_button`). `GetAsyncKeyState`는 물리
+  버튼을 보고 `WM_LBUTTONDOWN`은 설정을 따른다.
 
 ## 권한 모델 — macOS와 갈리는 자리
 

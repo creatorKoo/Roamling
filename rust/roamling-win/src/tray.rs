@@ -12,7 +12,7 @@
 use crate::strings::{localized, localized_format};
 use roamling_agent::{installer, Agent};
 
-use windows::core::PCWSTR;
+use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 
 use windows::Win32::UI::Shell::{
@@ -95,6 +95,12 @@ pub fn add(hwnd: HWND) -> bool {
     let tip = wide(localized("app.name"));
     entry.szTip[..tip.len()].copy_from_slice(&tip);
     unsafe { Shell_NotifyIconW(NIM_ADD, &entry).as_bool() }
+}
+
+/// The message a new taskbar broadcasts to every top-level window.
+pub fn taskbar_created() -> u32 {
+    static MESSAGE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *MESSAGE.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) })
 }
 
 pub fn remove(hwnd: HWND) {
