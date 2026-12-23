@@ -177,7 +177,14 @@ impl PetRuntime {
 
     fn defer_rest(&mut self, now: f64) {
         self.movement.cancel_route(true);
-        self.behavior.handle(BehaviorInput::Reaction(CompanionReaction::Calm), now);
+        // Asleep, it gets up the way it always does, stretch and all (R21). On
+        // its way to bed it is on its feet already.
+        let input = if self.behavior.state() == BehaviorState::Sleep {
+            BehaviorInput::MeaningfulActivity
+        } else {
+            BehaviorInput::Reaction(CompanionReaction::Calm)
+        };
+        self.behavior.handle(input, now);
         self.rest_retry_at = now + 30.0;
         self.next_wander_at = now + WAKE_WANDER_DELAY;
         self.record("rest", "no clear sleep spot, staying awake");

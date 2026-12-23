@@ -148,7 +148,7 @@ idle (row 0, 앉아서 깜박)
 |---|---|---|
 | 유지 가능 · 몸체가 내용과 안 겹침 · 공유 경계 여유 밖 | `SleepInPlace` | 그 자리에서 잔다. 더 빈 곳이 멀리 있어도 가지 않는다 |
 | 유지 가능하지만 몸체 밑에 내용 | 더 나은 좌석이 있으면 `Travel(coveringWork)`, 없으면 `Hold` | 옮겨 앉아 거기서 자거나, 깨어서 자리를 지킨다 |
-| 자는 중에 답이 `Hold`로 바뀜 | — | 깬다, 30초 뒤 재시도 |
+| 자는 중에 답이 `Hold`로 바뀜 | — | 기지개를 켜고 깬다, 30초 뒤 재시도 |
 
 **agent가 없을 때** — `PlacementDirector::rest_verdict` → `choose_rest_spot`.
 
@@ -168,7 +168,7 @@ idle (row 0, 앉아서 깜박)
 
 도착하면 그 tick에 director가 선 자리를 다시 잰다(`PlacementDirector::rest_arrival`) — 출발 뒤에 화면이
 바뀌었으면 잠들지 않는다. `sleep`에는 종료 타이머가 없으므로 자는 동안에도 매 tick 같은 질문을 하고,
-새 캡처에서 내용이 펫 아래에 나타나면 `NoRestSpot`이 돌아와 깬다. 이 판정은 같은 위치·크기에서
+새 캡처에서 내용이 펫 아래에 나타나면 `NoRestSpot`이 돌아와 깬다 — 다른 이유로 깰 때와 똑같이 기지개를 켠다. 이 판정은 같은 위치·크기에서
 캡처가 바뀔 때까지 재사용한다(`rest_check`, `PetRuntime::set_luminance`가 다른 필드를 받을 때 비운다) —
 Windows는 새 캡처 때만 필드를 넘기지만 macOS는 매 tick 넘긴다.
 

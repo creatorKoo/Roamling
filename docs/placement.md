@@ -678,7 +678,8 @@ pet 로딩·카탈로그, 애니메이션, 오버레이, 메뉴, 튜닝 창, 훅
 - 경로가 끝난 **그 tick에** `PlacementDirector::rest_arrival`을 불러 선 자리를 재고 눕는다. 도착은
   `decide` 뒤(경로 갱신)에 일어나므로 다음 tick의 `decide`를 기다리면 눕는 것이 한 tick 늦어지고, 녹화의
   58.1초가 흔들린다. 갈 경로가 없을 때(이미 그 자리)도 같은 호출이다.
-- 자는 중: `NoRestSpot`, 또는 agent 곁에서 `Hold`로 바뀌면 → `defer_rest`.
+- 자는 중: `NoRestSpot`, 또는 agent 곁에서 `Hold`로 바뀌면 → `defer_rest`. 자던 펫은 여기서도 `Wake` → `Stretch`를 거친다
+  (B13, 2026-12-23).
 - `begin_rest_travel` · `rest_spot_is_busy` · `PetRuntime`의 `rest_destination` · `rest_content_check`는
   없어진다. `enter_sleep`은 검사 없는 전이만 남는다.
 - 진단 `rest` 줄의 문구와 시점은 그대로 둔다(`sleeping in place, on a vetted seat`,

@@ -287,3 +287,50 @@ fn b11_an_absent_users_parked_cursor_ends_in_one_nap_away_from_it() {
     assert_eq!(pet.state(), BehaviorState::Sleep);
     assert!(pet.position().distance(cursor) > 170.0, "asleep at {:?}", pet.position());
 }
+
+/// Every state the pet put on, in order, over the next `seconds`.
+fn worn(pet: &mut PetRuntime, from: f64, seconds: f64) -> Vec<BehaviorState> {
+    let mut states = vec![pet.state()];
+    for i in 1..=(seconds * 30.0) as i32 {
+        let mut input = sample(from + f64::from(i) / 30.0);
+        input.capture_authorized = true;
+        pet.begin_tick(input.now);
+        let state = pet.finish_tick(&input).state;
+        if states.last() != Some(&state) {
+            states.push(state);
+        }
+    }
+    states
+}
+
+/// B13. Text turned up under a sleeping pet with nobody at the keyboard. It got
+/// up, but went from curled up to sitting in one frame: this was the one way out
+/// of sleep that skipped the stretch (R21). Alone, and beside an agent whose
+/// seat stopped being one to sleep on.
+#[test]
+fn b13_a_pet_whose_bed_was_covered_stretches_before_it_gets_up() {
+    let frame = WorldRect::new(0.0, 0.0, 1280.0, 800.0);
+    for watching in [false, true] {
+        let mut pet = PetRuntime::new(WorldPoint::new(500.0, 400.0), RuntimeTuning::default(), 7);
+        pet.set_displays(vec![DisplaySnapshot {
+            id: "main".into(), name: "main".into(), frame, visible_frame: frame, scale: 1.0,
+        }]);
+        pet.set_luminance(LuminanceField::new(frame, 64, 40, vec![1.0; 64 * 40]));
+        if watching {
+            let window = LocationHint::new(Some(WorldRect::new(700.0, 200.0, 400.0, 400.0)), 1.0);
+            pet.handle_activity_event(CompanionEvent::new("work", "codex:turn", 99.0,
+                CompanionEventKind::HighIntensity, 1.0, Some(window)), 99.0);
+        }
+        worn(&mut pet, 100.0, 30.0);
+        assert_eq!(pet.state(), BehaviorState::Sleep, "watching={watching}");
+
+        let text = (0..64 * 40).map(|i| if (i / 64 + i % 64) % 2 == 0 { 0.1 } else { 0.9 }).collect();
+        pet.set_luminance(LuminanceField::new(frame, 64, 40, text));
+        let states = worn(&mut pet, 130.0, 6.0);
+        assert!(
+            states.starts_with(&[BehaviorState::Sleep, BehaviorState::Wake, BehaviorState::Stretch]),
+            "watching={watching}: {states:?}"
+        );
+        assert!(!states[1..].iter().any(|state| state.is_resting()), "watching={watching}: {states:?}");
+    }
+}
