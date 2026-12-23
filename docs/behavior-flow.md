@@ -349,7 +349,7 @@ context 배율(작업 중 = 0.8)을 곱해 반응을 고른다. 어휘는 Petdex
 | preToolUse (그 외) | `highIntensity` | `work` | `work` | row 7 작업 모션, 유지 | `running` |
 | postToolUse | `positive` 0.06 | 없음 | 유지 | 변화 없음 | `idle` |
 | postToolUseFailure (Claude) | `setback` | `sad` | `sad` | row 5 → 1.22초 뒤 idle | `failed` |
-| permissionRequest · notification | `attentionRequired` | `paw` **항상** | `waitingForUser` | row 6, **응답까지 유지** | `waiting` |
+| permissionRequest · notification | `attentionRequired` | `paw` **항상** | `waitingForUser` | row 6, **다음 훅까지 유지, 최대 5분** | `waiting` |
 | stop | `achievement` | `smallCelebrate` | `celebrate` | 확장 만세 → 1.20초 뒤 idle (`waving`으로 답하는 펫은 row 3, 0.70초) | `waving` |
 | stopFailure (Claude) | `negative` | `sad` | `sad` | row 5 | — |
 | subagentStart (Codex) | `highIntensity` | `work` | `work` | row 7 | `running` |
@@ -423,7 +423,7 @@ tool-failure                       → failed
 ### 승인 대기가 이 흐름의 시금석이다
 
 ```text
-permissionRequest ─▶ waitingForUser (row 6) ─ 다음 훅 이벤트까지 유지 ─▶ …
+permissionRequest ─▶ waitingForUser (row 6) ─ 다음 훅 이벤트까지 유지, 최대 5분 ─▶ …
 ```
 
 에이전트는 사용자에게 막혀 있다. 그래서 펫은 계속 물어봐야 하고, Petdex도 `waiting`을
@@ -599,8 +599,8 @@ differential 픽스처 10개가 위치로 이름을 부른다.
 | `celebrate` | **0.70초**, 자기 만세를 그린 펫은 그 길이(최대 **1.2초** — 내장 보리) | 고정 — 0.70초는 Petdex `waving` 표준이고 포팅 대조군도 그 값이다 | `timing::CELEBRATE` · `timing::FULL_CELEBRATE` · `PetRuntime::set_celebrate_track` |
 | `greet` | 위와 같다 — 자기 손 흔들기를 그린 펫은 그 길이(내장 보리 **1.2초**), 아니면 **0.70초** | 고정 | `PetRuntime::set_greet_track` |
 | `sad` | **1.22초** | 고정 — Petdex `failed` 표준 | `BehaviorTiming.sad` |
-| `waitingForUser` | **무제한** | 다음 훅 이벤트 (승인·거부). 지정 앱은 source가 5초 뒤 자리를 비운다 | 타이머 없음 — Petdex steady |
-| `work` | **무제한** | 다음 이벤트·커서·배회·휴식 | 타이머 없음 — Petdex steady |
+| `waitingForUser` | **최대 5분** | 다음 훅 이벤트. 거부하거나 Esc로 끊으면 훅이 오지 않으므로 5분 동안 소식이 없으면 놓는다(사용자 결정 2026-12-23). 지정 앱은 source가 5초 뒤 자리를 비운다 | 상태 타이머는 없음 — `activity.rs` `SILENCE_BEFORE_EXPIRY`, `ActivityDirector::expire_silent` |
+| `work` | **최대 5분** | 다음 이벤트·커서·배회·휴식. 5분 동안 소식이 없으면 놓는다 | 상태 타이머는 없음 — 위와 같은 `expire_silent` |
 | `lookAtPointer` | 커서가 170px 안에 있는 동안 — 배회가 켜져 있으면 7초 남짓까지 | 커서 이탈, 또는 7초 넘긴 응시 뒤 떠남 | `handlePointer` · `PlacementDirector::stroll_verdict` |
 | `caught` / `dragged` | 마우스를 놓을 때까지 | mouseUp | `petOverlayMouseUp` |
 | 휴식 진입 조건 | 사용자 입력 **75초** 무발생 | — | `RestConfiguration.idleBeforeRest` |
@@ -614,8 +614,8 @@ differential 픽스처 10개가 위치로 이름을 부른다.
 | 지정 앱 앞의 앱을 모름(nil) | 모르는 동안. **직전 선언을 이정표만 떼고 다시 낸다** — 만료를 막을 뿐 아무 일도 일어나지 않는다. 시계는 흐름 | 앱이 다시 보임 → 그때 상태에 맞는 선언 | `focus_activity.rs` `observe` |
 | 인사 점프 | **0.84초** (도착 반응, 한 번) — Petdex `jumping` 표준. 끝나면 유지 반응 `work`로 | `BehaviorTiming.spark` | `source_state.rs` `reaction_for` |
 
-무제한인 상태는 이제 둘뿐이고, 둘 다 Petdex가 steady로 분류한 것이다 — **작업 중**과
-**사용자를 기다리는 중**. 나머지는 전부 유한하고, **Petdex 어휘를 쓰는 것은 Petdex와 같은
+자기 타이머가 없는 반응은 둘뿐이고, 둘 다 Petdex가 steady로 분류한 것이다 — **작업 중**과
+**사용자를 기다리는 중**. 둘은 다음 이벤트가 끝내고, 이벤트가 5분 동안 없으면 놓는다. 나머지는 전부 자기 길이가 있고, **Petdex 어휘를 쓰는 것은 Petdex와 같은
 길이다.** 규격대로 그려진 남의 펫을 가져와도 제작자가 의도한 속도로 재생되어야 하기
 때문이고, 그건 시계가 맞을 때만 참이다.
 
@@ -627,7 +627,7 @@ differential 픽스처 10개가 위치로 이름을 부른다.
 1. **row 7 `running`** — 검색 외 모든 tool 실행 중. 타이머가 없어 툴이 도는 내내 돈다.
 2. **row 0 `idle`** — 기본값. 확장 시트가 없는 패키지에서는 `wake` · `stretch` · 커서 응시가 모두 여기로 떨어진다.
 3. **row 1/2 걷기** — 배회, 이동, 도망, 잠자리 찾기(자리가 안 좋을 때만).
-4. **row 6 `waiting`** — 승인 대기(응답까지)와 끌림. 앉기·잠·잡힘은 확장 행으로 나갔다.
+4. **row 6 `waiting`** — 승인 대기(최대 5분)와 끌림. 앉기·잠·잡힘은 확장 행으로 나갔다.
 5. **row 8 `review`** — 파일을 읽거나 검색할 때 1.03초씩.
 6. **확장 `celebrate`** — 턴 완료 1.20초. `waving`으로 답하는 펫은 row 3에서 0.70초.
 7. **확장 `greeting`** — 3분 넘게 친 세션의 작별(과 폰의 아침 인사) 1.20초.
@@ -635,7 +635,7 @@ differential 픽스처 10개가 위치로 이름을 부른다.
 9. **row 5 `failed`** — 실패 1.22초.
 
 이전과 비교하면 순위가 뒤집혔다. `review`는 1위에서 5위로 내려갔고(커서 응시가 빠지고
-타이머가 생겼다), `waiting`은 1.2초짜리에서 **응답까지 유지**로 올라갔다.
+타이머가 생겼다), `waiting`은 1.2초짜리에서 **다음 훅까지(최대 5분) 유지**로 올라갔다.
 
 **오래 도는 그림은 이제 `running` 하나다.** 나머지는 전부 짧게 스친다. 작화 기준도 그렇게
 갈린다 — `running`은 "수십 초 반복해도 안 거슬리는가", 나머지는 "1~2초 안에 읽히는가".

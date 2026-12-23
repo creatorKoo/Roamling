@@ -330,7 +330,8 @@ impl BehaviorController {
     }
 
     /// `WaitingForUser` deliberately has no timer: Petdex classes `waiting` as
-    /// a steady state, so the pet keeps asking until the user answers.
+    /// a steady state, so the pet keeps asking until the next event. An ask
+    /// nobody answers is ended by `ActivityLifetime`, five minutes on.
     fn settle_transient_state(&mut self, timestamp: f64) {
         let age = timestamp - self.entered_at;
         let next = match self.state {

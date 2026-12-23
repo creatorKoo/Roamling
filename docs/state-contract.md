@@ -165,7 +165,7 @@ L0가 이미 분류를 갖고 있다(`main.zig:1955`).
 | | Petdex | 이전 | 지금 |
 |---|---|---|---|
 | `waving` · `jumping` · `failed` · `review` | 재생 후 idle 복귀 | celebrate 2.2s · sad 1.5s만 유한, **observe는 무한** | **네 개 모두 Petdex 표준 길이** |
-| `idle` · `running` · `waiting` · 걷기 | 다음 이벤트까지 유지 | `paw`가 1.2초 만에 이탈 | **타이머 없음** |
+| `idle` · `running` · `waiting` · 걷기 | 다음 이벤트까지 유지 | `paw`가 1.2초 만에 이탈 | **상태 타이머 없음** — 단 agent가 5분 동안 조용하면 놓는다 |
 
 길이는 `BehaviorTiming`에 모였고, **transient 넷은 Petdex 표준과 정확히 같다.**
 
@@ -242,7 +242,7 @@ L0가 이미 분류를 갖고 있다(`main.zig:1955`).
 | `preToolUse` (Read·Grep·Glob) | `review` | `inspecting` → `observe` → `review` | 일치 |
 | `preToolUse` (그 외) | `running` | `highIntensity` → `work` → `running` | 일치 |
 | `postToolUse` | `idle` | 반응 없음(유지) | 의도적 차이 — 매 툴마다 idle로 튀면 산만하다 |
-| `permissionRequest` · `notification` | `waiting` (steady) | `paw` → `waiting`, **항상**, 타이머 없음 | 일치 |
+| `permissionRequest` · `notification` | `waiting` (steady) | `paw` → `waiting`, **항상**, 다음 훅까지(최대 5분) | 일치 |
 | `stop` | `waving` | `celebrate` → `waving` | 일치 |
 | `postToolUseFailure` · `stopFailure` | `failed` | `fail` → `failed` | 일치 (Codex엔 이벤트 없음) |
 | `subagentStart` | `running` | `highIntensity` → `work` → `running` | 일치 |

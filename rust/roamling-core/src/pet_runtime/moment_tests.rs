@@ -94,6 +94,22 @@ fn agent_beside_typing(hint: bool) -> PetRuntime {
     pet
 }
 
+/// The user's call, 2026-12-23: a denied or interrupted approval sends no hook,
+/// so an ask nobody answers is let go after five minutes rather than held
+/// until the next event, which may never come.
+#[test]
+fn an_approval_nobody_answers_is_let_go_after_five_minutes() {
+    let mut pet = desk_pet();
+    event(&mut pet, CompanionEventKind::AttentionRequired, 10.0);
+    let seen = run(&mut pet, None, 10.0, 330.0);
+    let asking: Vec<f64> = seen.iter().filter(|s| s.1 == BehaviorState::WaitingForUser).map(|s| s.0).collect();
+    let (first, last) = (asking[0], asking[asking.len() - 1]);
+    assert!(first < 30.0, "it did not start asking until {first}");
+    assert!((309.0..310.5).contains(&last), "it stopped asking at {last}");
+    let held = seen.iter().filter(|s| s.0 >= first && s.0 <= last);
+    assert!(held.clone().all(|s| s.1 == BehaviorState::WaitingForUser), "it stopped asking part way");
+}
+
 #[test]
 fn a_finished_turn_is_celebrated_in_full_before_the_work_app_gets_the_pet() {
     for (kind, worn, length) in [
