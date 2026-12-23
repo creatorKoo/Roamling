@@ -922,8 +922,12 @@ fn refresh_luminance(app: &mut App, requests: &[roamling_core::LuminanceRequest]
     let Some(display) = display.cloned() else {
         return;
     };
-    app.luminance_at = now;
     let capture = app.capturer.luminance(&display);
+    // The interval counts from a look, not from having asked for one.
+    if capture.pending {
+        return;
+    }
+    app.luminance_at = now;
     // The cost that decides the interval, and the thing docs/battery.md calls
     // the dominant term. macOS pays 62 ms for the same answer.
     println!(

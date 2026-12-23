@@ -13,7 +13,7 @@
 //! `duplication.rs` for why, and `docs/history/windows.md` section 5 for the numbers
 //! that made the original plan wrong.
 
-use crate::duplication::Duplication;
+use crate::duplication::{Duplication, Look};
 use roamling_core::{DisplaySnapshot, LuminanceField};
 use windows::Win32::System::StationsAndDesktops::{
     CloseDesktop, OpenInputDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_READOBJECTS,
@@ -30,6 +30,8 @@ pub struct Capture {
     /// The screen had not been drawn to since the last look, so the previous
     /// answer still stands. Most calls end here and cost almost nothing.
     pub unchanged: bool,
+    /// No look was taken yet; ask again next tick. See `duplication::Look`.
+    pub pending: bool,
 }
 
 /// Holds the duplication open between captures, because opening it is the
@@ -47,6 +49,7 @@ impl Capturer {
             read_ms: 0.0,
             shrink_ms: 0.0,
             unchanged: false,
+            pending: false,
         };
         if !screen_is_readable() {
             return result;
@@ -81,7 +84,7 @@ impl Capturer {
         result.shrink_ms = shrink_ms;
 
         match outcome {
-            Ok(true) => {
+            Ok(Look::Read) => {
                 result.field = samples.map(|samples| LuminanceField {
                     bounds: display.frame,
                     columns: COLUMNS,
@@ -89,7 +92,8 @@ impl Capturer {
                     samples,
                 });
             }
-            Ok(false) => result.unchanged = true,
+            Ok(Look::Unchanged) => result.unchanged = true,
+            Ok(Look::NotYet) => result.pending = true,
             Err(()) => {
                 // Gone for good rather than merely lost; drop it so the next
                 // call opens a fresh one.

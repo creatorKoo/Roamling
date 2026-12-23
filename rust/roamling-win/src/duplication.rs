@@ -18,6 +18,7 @@
 //!   returning black, which is the failure `capture::screen_is_readable` had to
 //!   guard against by hand.
 
+use std::time::{Duration, Instant};
 use windows::core::Interface;
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
 use windows::Win32::Graphics::Direct3D11::{
@@ -39,6 +40,28 @@ pub struct Duplicated {
     pub stride: usize,
 }
 
+/// What a look at the screen came back with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    Read,
+    /// Nothing was drawn since the last look, so the previous answer stands.
+    Unchanged,
+    /// The last frame was only now given back. Ask again on a later tick.
+    NotYet,
+}
+
+/// How long after a frame is given back the next one can be believed.
+///
+/// While a frame is held, Windows only keeps count of what changed; the pixels
+/// are brought up to date by the compositor's next pass after the release.
+/// Asking in the same breath reported "nothing changed" twelve times out of
+/// twelve on a screen that had, so half of all looks were wasted and the pet
+/// judged its seat by a screen one look old. Two passes at 60 Hz, one at 24.
+///
+/// The frame is still held in between rather than given back at once: a free
+/// duplication is copied into on every pass, for as long as the app runs.
+const SETTLE: Duration = Duration::from_millis(50);
+
 /// One display's duplication, kept alive across captures.
 ///
 /// Creating this costs far more than using it, and `AcquireNextFrame` only
@@ -53,6 +76,7 @@ pub struct Duplication {
     /// Set while a frame is held; `AcquireNextFrame` will not give another one
     /// until it is released.
     holding: bool,
+    released_at: Instant,
 }
 
 impl Duplication {
@@ -122,6 +146,7 @@ impl Duplication {
                         duplication,
                         staging: None,
                         holding: false,
+                        released_at: Instant::now(),
                     });
                 }
             }
@@ -138,6 +163,7 @@ impl Duplication {
                 Ok(fresh) => {
                     self.duplication = fresh;
                     self.holding = false;
+                    self.released_at = Instant::now();
                     true
                 }
                 Err(_) => false,
@@ -178,9 +204,9 @@ impl Duplication {
     }
 
     /// Take the next frame, if the screen has drawn one, and hand its pixels to
-    /// `read`. `Ok(false)` means nothing changed, which is not a failure --
-    /// the caller's previous answer is still the right one.
-    pub fn next_frame<R>(&mut self, read: R) -> Result<bool, ()>
+    /// `read`. A look takes two calls: one gives back the frame the last look
+    /// kept, and one at least `SETTLE` later takes the new one.
+    pub fn next_frame<R>(&mut self, read: R) -> Result<Look, ()>
     where
         R: FnOnce(&[u8], Duplicated),
     {
@@ -188,6 +214,10 @@ impl Duplication {
             if self.holding {
                 let _ = self.duplication.ReleaseFrame();
                 self.holding = false;
+                self.released_at = Instant::now();
+            }
+            if self.released_at.elapsed() < SETTLE {
+                return Ok(Look::NotYet);
             }
 
             let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
@@ -199,11 +229,13 @@ impl Duplication {
                 .AcquireNextFrame(0, &mut info, &mut resource)
             {
                 Ok(()) => {}
-                Err(error) if error.code() == DXGI_ERROR_WAIT_TIMEOUT => return Ok(false),
+                Err(error) if error.code() == DXGI_ERROR_WAIT_TIMEOUT => {
+                    return Ok(Look::Unchanged)
+                }
                 Err(error) if error.code() == DXGI_ERROR_ACCESS_LOST => {
                     // Locked screen, mode change, a full-screen app taking
                     // over. Rebuild and let the next tick try again.
-                    return if self.reopen() { Ok(false) } else { Err(()) };
+                    return if self.reopen() { Ok(Look::NotYet) } else { Err(()) };
                 }
                 Err(_) => return Err(()),
             }
@@ -221,7 +253,7 @@ impl Duplication {
             // permission to sit anywhere, including on the user's text. Every
             // capture session began with one.
             if info.LastPresentTime == 0 {
-                return Ok(false);
+                return Ok(Look::Unchanged);
             }
 
             let Some(resource) = resource else {
@@ -258,7 +290,7 @@ impl Duplication {
                 },
             );
             self.context.Unmap(&staging, 0);
-            Ok(true)
+            Ok(Look::Read)
         }
     }
 }
@@ -269,6 +301,88 @@ impl Drop for Duplication {
             unsafe {
                 let _ = self.duplication.ReleaseFrame();
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform;
+    use windows::core::w;
+    use windows::Win32::Foundation::{COLORREF, RECT};
+    use windows::Win32::Graphics::Gdi::{
+        CreateSolidBrush, DeleteObject, FillRect, GdiFlush, GetDC, ReleaseDC,
+    };
+    use windows::Win32::UI::HiDpi::{
+        SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::*;
+
+    unsafe fn pump(milliseconds: u64) {
+        let end = Instant::now() + Duration::from_millis(milliseconds);
+        let mut message = MSG::default();
+        while Instant::now() < end {
+            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&message);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Paints a square a new grey and looks for it, the way the tick does.
+    /// Ignored because it needs a lit, unlocked desktop and shows on it:
+    /// `cargo test -p roamling-win every_change -- --ignored`.
+    #[test]
+    #[ignore]
+    fn every_change_is_seen_at_the_next_look() {
+        unsafe {
+            let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            let display = platform::displays().remove(0);
+            let scale = platform::world_scale();
+            let x = (display.frame.size.width * scale) as i32 - 160;
+            let y = (display.frame.size.height * scale) as i32 - 260;
+            let window = CreateWindowExW(
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                w!("STATIC"), w!(""), WS_POPUP, x, y, 120, 120, None, None, None, None,
+            )
+            .unwrap();
+            let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+            // The control paints itself once, over whatever is there.
+            pump(100);
+
+            let mut duplication = Duplication::open(&display.id).unwrap();
+            let mut missed = Vec::new();
+            for step in 0..12u8 {
+                let level = 20 + step * 18;
+                let context = GetDC(window);
+                let brush = CreateSolidBrush(COLORREF(level as u32 * 0x01_01_01));
+                FillRect(context, &RECT { left: 0, top: 0, right: 120, bottom: 120 }, brush);
+                let _ = GdiFlush();
+                let _ = DeleteObject(brush);
+                ReleaseDC(window, context);
+                pump(300);
+
+                let mut seen = None;
+                let mut looks = 0;
+                let look = loop {
+                    looks += 1;
+                    let look = duplication.next_frame(|pixels, frame| {
+                        let at = (y as usize + 60) * frame.stride + (x as usize + 60) * 4;
+                        seen = Some(pixels[at]);
+                    });
+                    if look != Ok(Look::NotYet) {
+                        break look;
+                    }
+                    pump(16);
+                };
+                println!("painted {level:3}  saw {seen:?}  {look:?} after {looks} calls");
+                if !seen.is_some_and(|seen| seen.abs_diff(level) <= 3) {
+                    missed.push(level);
+                }
+            }
+            let _ = DestroyWindow(window);
+            assert!(missed.is_empty(), "missed {missed:?}");
         }
     }
 }
