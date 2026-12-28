@@ -6,10 +6,14 @@
 
 use super::*;
 
-/// Of a handheld stroll's headings, the share within 25 degrees of level and
-/// the share between 25 and 55; the rest climb at 55 to 80.
-const HANDHELD_LEVEL_SHARE: f64 = 0.40;
-const HANDHELD_DIAGONAL_SHARE: f64 = 0.45;
+/// Of a handheld stroll from an edge: share that stays on the same edge and
+/// share that turns the nearer corner onto an adjacent edge; the rest crosses
+/// to another edge (R39, `docs/behavior-flow.md` 3.2).
+const HANDHELD_SAME_EDGE_SHARE: f64 = 0.55;
+const HANDHELD_ADJACENT_EDGE_SHARE: f64 = 0.25;
+/// Further than this from every edge counts as sitting in the middle; the next
+/// stroll walks straight to the nearest edge.
+const HANDHELD_EDGE_TOLERANCE: f64 = 16.0;
 
 /// Folds a coordinate back inside `[low, high]` the way a ball comes off a
 /// wall, however far past it the leg would have gone.
@@ -98,7 +102,7 @@ impl PetRuntime {
         (0..WANDER_CANDIDATE_COUNT)
             .filter_map(|_| {
                 if handheld {
-                    self.random_heading_point()
+                    self.random_edge_point()
                 } else {
                     self.random_wander_point()
                 }
@@ -107,16 +111,12 @@ impl PetRuntime {
             .collect()
     }
 
-    /// A stroll on a phone held upright: the heading first, then the distance.
-    ///
-    /// The desktop rule below draws a point -- most of them along the bottom
-    /// band -- and walks to it, which on a tall, narrow screen made 57% of the
-    /// walking time a climb straight up or down (`docs/walk-sound-colour-design.md`
-    /// 1.1). Here the heading is mostly level or diagonal and the leg is
-    /// measured against the screen's short side. A leg that would leave the
-    /// safe area bounces off its edge instead of being clamped onto it, so the
-    /// edge does not collect destinations.
-    pub(super) fn random_heading_point(&mut self) -> Option<WorldPoint> {
+    /// A stroll on a phone (R39): every destination sits on one of the four
+    /// edges of the safe area so the pet never parks in the middle of a small
+    /// screen. From the middle it heads straight to the nearest edge; on an
+    /// edge it mostly walks along that edge or around the nearer corner, and
+    /// occasionally crosses to the far side.
+    pub(super) fn random_edge_point(&mut self) -> Option<WorldPoint> {
         let position = self.movement.position();
         let target = self
             .world
@@ -131,23 +131,157 @@ impl PetRuntime {
         if safe.is_empty() {
             return Some(target.visible_frame.center());
         }
-        let band = self.rng.unit();
-        let (low, high) = if band < HANDHELD_LEVEL_SHARE {
-            (0.0, 25.0)
-        } else if band < HANDHELD_LEVEL_SHARE + HANDHELD_DIAGONAL_SHARE {
-            (25.0, 55.0)
+
+        #[derive(Clone, Copy)]
+        enum Edge {
+            Left,
+            Right,
+            Top,
+            Bottom,
+        }
+
+        let distances = [
+            (Edge::Left, (position.x - safe.min_x()).abs()),
+            (Edge::Right, (safe.max_x() - position.x).abs()),
+            (Edge::Top, (position.y - safe.min_y()).abs()),
+            (Edge::Bottom, (safe.max_y() - position.y).abs()),
+        ];
+        let (nearest, min_dist) = distances
+            .into_iter()
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap();
+
+        let width = safe.size.width;
+        let height = safe.size.height;
+        let short_side = swift_min(width, height);
+
+        // Parked in the middle (fresh start, throw landing, or after a drop
+        // stay expires): head directly to the nearest edge.
+        if min_dist > HANDHELD_EDGE_TOLERANCE {
+            let jitter = (self.rng.unit() * 2.0 - 1.0) * 0.15;
+            return Some(match nearest {
+                Edge::Left => WorldPoint::new(
+                    safe.min_x(),
+                    clamped(position.y + jitter * height, safe.min_y(), safe.max_y()),
+                ),
+                Edge::Right => WorldPoint::new(
+                    safe.max_x(),
+                    clamped(position.y + jitter * height, safe.min_y(), safe.max_y()),
+                ),
+                Edge::Top => WorldPoint::new(
+                    clamped(position.x + jitter * width, safe.min_x(), safe.max_x()),
+                    safe.min_y(),
+                ),
+                Edge::Bottom => WorldPoint::new(
+                    clamped(position.x + jitter * width, safe.min_x(), safe.max_x()),
+                    safe.max_y(),
+                ),
+            });
+        }
+
+        let roll = self.rng.unit();
+        if roll < HANDHELD_SAME_EDGE_SHARE {
+            // Walk along the current edge without entering the middle.
+            let dir = if self.rng.unit() < 0.5 { -1.0 } else { 1.0 };
+            let share = self.rng.unit();
+            Some(match nearest {
+                Edge::Left => WorldPoint::new(
+                    safe.min_x(),
+                    bounce(
+                        position.y + dir * height * (0.20 + share * 0.35),
+                        safe.min_y(),
+                        safe.max_y(),
+                    ),
+                ),
+                Edge::Right => WorldPoint::new(
+                    safe.max_x(),
+                    bounce(
+                        position.y + dir * height * (0.20 + share * 0.35),
+                        safe.min_y(),
+                        safe.max_y(),
+                    ),
+                ),
+                Edge::Top => WorldPoint::new(
+                    bounce(
+                        position.x + dir * width * (0.30 + share * 0.45),
+                        safe.min_x(),
+                        safe.max_x(),
+                    ),
+                    safe.min_y(),
+                ),
+                Edge::Bottom => WorldPoint::new(
+                    bounce(
+                        position.x + dir * width * (0.30 + share * 0.45),
+                        safe.min_x(),
+                        safe.max_x(),
+                    ),
+                    safe.max_y(),
+                ),
+            })
+        } else if roll < HANDHELD_SAME_EDGE_SHARE + HANDHELD_ADJACENT_EDGE_SHARE {
+            // Turn the nearer corner onto the perpendicular edge.
+            let frac = 0.05 + self.rng.unit() * 0.45;
+            let top_closer =
+                (position.y - safe.min_y()).abs() <= (safe.max_y() - position.y).abs();
+            let left_closer =
+                (position.x - safe.min_x()).abs() <= (safe.max_x() - position.x).abs();
+            Some(match nearest {
+                Edge::Left => WorldPoint::new(
+                    safe.min_x() + width * frac,
+                    if top_closer { safe.min_y() } else { safe.max_y() },
+                ),
+                Edge::Right => WorldPoint::new(
+                    safe.max_x() - width * frac,
+                    if top_closer { safe.min_y() } else { safe.max_y() },
+                ),
+                Edge::Top => WorldPoint::new(
+                    if left_closer { safe.min_x() } else { safe.max_x() },
+                    safe.min_y() + height * (frac * 0.8),
+                ),
+                Edge::Bottom => WorldPoint::new(
+                    if left_closer { safe.min_x() } else { safe.max_x() },
+                    safe.max_y() - height * (frac * 0.8),
+                ),
+            })
         } else {
-            (55.0, 80.0)
-        };
-        let angle = (low + self.rng.unit() * (high - low)).to_radians();
-        let across = if self.rng.unit() < 0.5 { -1.0 } else { 1.0 };
-        let along = if self.rng.unit() < 0.5 { -1.0 } else { 1.0 };
-        let short_side = swift_min(safe.size.width, safe.size.height);
-        let leg = short_side * (0.6 + self.rng.unit() * 0.6);
-        Some(WorldPoint::new(
-            bounce(position.x + across * angle.cos() * leg, safe.min_x(), safe.max_x()),
-            bounce(position.y + along * angle.sin() * leg, safe.min_y(), safe.max_y()),
-        ))
+            // Occasional hop across to the far side edge, avoiding a full-height
+            // vertical march down the middle of a tall portrait screen.
+            let span = self.rng.unit();
+            Some(match nearest {
+                Edge::Left => WorldPoint::new(
+                    safe.max_x(),
+                    clamped(
+                        position.y + (span * 2.0 - 1.0) * short_side * 0.30,
+                        safe.min_y(),
+                        safe.max_y(),
+                    ),
+                ),
+                Edge::Right => WorldPoint::new(
+                    safe.min_x(),
+                    clamped(
+                        position.y + (span * 2.0 - 1.0) * short_side * 0.30,
+                        safe.min_y(),
+                        safe.max_y(),
+                    ),
+                ),
+                Edge::Top => {
+                    let left_farther =
+                        (position.x - safe.min_x()).abs() >= (safe.max_x() - position.x).abs();
+                    WorldPoint::new(
+                        if left_farther { safe.min_x() } else { safe.max_x() },
+                        safe.min_y() + height * (0.10 + span * 0.30),
+                    )
+                }
+                Edge::Bottom => {
+                    let left_farther =
+                        (position.x - safe.min_x()).abs() >= (safe.max_x() - position.x).abs();
+                    WorldPoint::new(
+                        if left_farther { safe.min_x() } else { safe.max_x() },
+                        safe.max_y() - height * (0.10 + span * 0.30),
+                    )
+                }
+            })
+        }
     }
 
     pub(super) fn random_wander_point(&mut self) -> Option<WorldPoint> {

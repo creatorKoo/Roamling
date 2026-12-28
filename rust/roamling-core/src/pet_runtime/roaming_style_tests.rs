@@ -89,11 +89,11 @@ fn a_stroll_travels_at_the_footprint_pace() {
 }
 
 #[test]
-fn the_handheld_tuning_pauses_ten_to_twenty_two_seconds() {
+fn the_handheld_tuning_pauses_seventeen_to_thirty_six_seconds() {
     let tuning = RuntimeTuning::handheld();
     assert_eq!(tuning.wander_pause, crate::tuning::HANDHELD_WANDER_PAUSE);
-    assert!((tuning.wander_delay(0.0) - 10.5).abs() < 1e-9);
-    assert!((tuning.wander_delay(1.0) - 21.75).abs() < 1e-9);
+    assert!((tuning.wander_delay(0.0) - 17.5).abs() < 1e-9);
+    assert!((tuning.wander_delay(1.0) - 36.25).abs() < 1e-9);
     let desktop = RuntimeTuning::default();
     assert_eq!(
         RuntimeTuning { wander_pause: desktop.wander_pause, ..tuning },
@@ -102,39 +102,97 @@ fn the_handheld_tuning_pauses_ten_to_twenty_two_seconds() {
     );
 }
 
-/// The tester's screen with the desktop rule was 57% steep by walking
-/// distance (the design's 1.1 estimate). The handheld rule has to bring that
-/// well down, over several seeds, and never leave the safe area.
+/// R39: every handheld stroll destination lies on one of the four edges of the
+/// safe area, visits all four edges, and mostly hugs the perimeter instead of
+/// crossing the centre of the screen.
 #[test]
-fn handheld_strolls_are_mostly_level_or_diagonal() {
+fn handheld_strolls_stay_on_the_edges_and_rarely_cross_the_middle() {
+    let safe = placement_frame(&phone(), &[phone()]).inset_by(62.4 / 2.0 + 18.0, 67.6 / 2.0 + 12.0);
+    let on_edge = |point: WorldPoint| {
+        (point.x - safe.min_x()).abs() < 1e-6
+            || (point.x - safe.max_x()).abs() < 1e-6
+            || (point.y - safe.min_y()).abs() < 1e-6
+            || (point.y - safe.max_y()).abs() < 1e-6
+    };
+    let in_middle = |point: WorldPoint| {
+        point.x > safe.min_x() + safe.size.width * 0.25
+            && point.x < safe.max_x() - safe.size.width * 0.25
+            && point.y > safe.min_y() + safe.size.height * 0.20
+            && point.y < safe.max_y() - safe.size.height * 0.20
+    };
+
     for seed in [3_u64, 29, 101, 977] {
-        let mut desktop = pet_on_phone(RoamingStyle::Desktop, seed);
-        let (desktop_steep, _) = walk(&mut desktop, 600);
         let mut handheld = pet_on_phone(RoamingStyle::Handheld, seed);
-        let (handheld_steep, stops) = walk(&mut handheld, 600);
-        assert!(desktop_steep > 0.45, "seed {seed}: the desktop rule climbs ({desktop_steep:.2})");
-        assert!(handheld_steep < 0.35, "seed {seed}: handheld climbs {handheld_steep:.2}");
-        let safe = placement_frame(&phone(), &[phone()]).inset_by(62.4 / 2.0 + 18.0, 67.6 / 2.0 + 12.0);
-        for stop in stops {
+        let (_, stops) = walk(&mut handheld, 600);
+        assert!(stops.len() >= 550, "seed {seed}: too few valid strolls ({})", stops.len());
+        let mut edges = [false; 4];
+        let mut crossings = 0usize;
+        for (i, &stop) in stops.iter().enumerate() {
             assert!(
                 stop.x >= safe.min_x() - 1e-9 && stop.x <= safe.max_x() + 1e-9
                     && stop.y >= safe.min_y() - 1e-9 && stop.y <= safe.max_y() + 1e-9,
                 "seed {seed}: {stop:?} left the safe area"
             );
+            assert!(on_edge(stop), "seed {seed}: {stop:?} is not on a screen edge");
+            if (stop.x - safe.min_x()).abs() < 1e-6 { edges[0] = true; }
+            if (stop.x - safe.max_x()).abs() < 1e-6 { edges[1] = true; }
+            if (stop.y - safe.min_y()).abs() < 1e-6 { edges[2] = true; }
+            if (stop.y - safe.max_y()).abs() < 1e-6 { edges[3] = true; }
+            if i > 0 {
+                let mid = WorldPoint::new(
+                    (stops[i - 1].x + stop.x) / 2.0,
+                    (stops[i - 1].y + stop.y) / 2.0,
+                );
+                if in_middle(mid) {
+                    crossings += 1;
+                }
+            }
         }
+        assert!(edges.iter().all(|&seen| seen), "seed {seed}: missed an edge: {edges:?}");
+        let cross_share = crossings as f64 / (stops.len() - 1) as f64;
+        assert!(
+            cross_share < 0.30,
+            "seed {seed}: crossed the middle too often ({cross_share:.2})"
+        );
     }
 }
 
-/// The desktop rule kept most strolls on the bottom band, which on a phone is
-/// where the keyboard and the gesture bar are. Handheld strolls spread out.
+/// Starting in the middle of the screen heads straight to the nearest edge.
 #[test]
-fn handheld_strolls_do_not_keep_to_the_bottom_band() {
-    let mut pet = pet_on_phone(RoamingStyle::Handheld, 41);
-    let (_, stops) = walk(&mut pet, 600);
+fn handheld_pet_in_the_middle_heads_to_the_nearest_edge() {
     let safe = placement_frame(&phone(), &[phone()]).inset_by(62.4 / 2.0 + 18.0, 67.6 / 2.0 + 12.0);
-    let band_top = safe.max_y() - swift_min(170.0, safe.size.height * 0.32);
-    let in_band = stops.iter().filter(|stop| stop.y >= band_top).count() as f64 / stops.len() as f64;
-    assert!(in_band < 0.45, "{in_band:.2} of handheld strolls ended on the bottom band");
+    let mut pet = pet_on_phone(RoamingStyle::Handheld, 17);
+    pet.set_position(WorldPoint::new(110.0, 400.0)); // closer to Left than Right/Top/Bottom
+    let next = pet.stroll_candidates().into_iter().next().unwrap();
+    assert!((next.x - safe.min_x()).abs() < 1e-6, "expected left edge, got {next:?}");
+}
+
+/// R39: dragging and putting a phone pet down keeps it in that spot for two
+/// minutes before it resumes edge strolls, without changing the desktop rule.
+#[test]
+fn handheld_drag_and_drop_stays_where_placed_longer_than_desktop() {
+    let drop_at = WorldPoint::new(200.0, 380.0);
+    let mut phone_pet = pet_on_phone(RoamingStyle::Handheld, 13);
+    phone_pet.set_position(drop_at);
+    phone_pet.touch_down(drop_at, 10.0);
+    phone_pet.pointer_dragged(WorldPoint::new(220.0, 380.0), 20.0, 10.5);
+    phone_pet.pointer_up(WorldPoint::new(220.0, 380.0), true, 11.0);
+    assert!(
+        phone_pet.next_wander_at >= 11.0 + super::holding::HANDHELD_DROP_STAY - 1e-6,
+        "handheld pet left too soon: next_wander_at={}",
+        phone_pet.next_wander_at
+    );
+
+    let mut desk_pet = pet_on_phone(RoamingStyle::Desktop, 13);
+    desk_pet.set_position(drop_at);
+    desk_pet.touch_down(drop_at, 10.0);
+    desk_pet.pointer_dragged(WorldPoint::new(220.0, 380.0), 20.0, 10.5);
+    desk_pet.pointer_up(WorldPoint::new(220.0, 380.0), true, 11.0);
+    assert!(
+        (desk_pet.next_wander_at - (11.0 + 1.4)).abs() < 1e-6,
+        "desktop drop delay must not change: {}",
+        desk_pet.next_wander_at
+    );
 }
 
 /// With a second display there is a seam to cross, which only the desktop rule

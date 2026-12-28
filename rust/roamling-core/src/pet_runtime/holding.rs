@@ -6,6 +6,10 @@
 
 use super::*;
 
+/// How long a phone pet stays where the user dragged and put it down before
+/// strolling back to the screen edges (R39, `docs/behavior-flow.md` 3.2).
+pub(super) const HANDHELD_DROP_STAY: f64 = 120.0;
+
 impl PetRuntime {
     pub fn pointer_down(&mut self, pointer: WorldPoint, now: f64) -> InteractionOutput {
         self.touch_down(pointer, now)
@@ -87,6 +91,9 @@ impl PetRuntime {
                 return output;
             }
             self.finish_drop(now);
+            if self.roaming_style == RoamingStyle::Handheld {
+                self.next_wander_at = now + HANDHELD_DROP_STAY;
+            }
             let mut output = self.interaction(now, Some(false), true);
             output.persist_position = true;
             return output;
