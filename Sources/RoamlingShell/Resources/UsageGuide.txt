@@ -1,5 +1,5 @@
 # App version and guide revision are independent. Keep earlier change entries.
-revision|4
+revision|5
 basic|guide.catch
 basic|guide.customize
 basic|guide.work
@@ -9,3 +9,4 @@ basic|guide.hide
 3|guide.changed.ssal
 4|guide.changed.redraw
 4|guide.changed.video
+5|guide.changed.throw

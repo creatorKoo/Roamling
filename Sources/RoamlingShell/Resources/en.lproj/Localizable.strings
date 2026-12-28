@@ -170,7 +170,7 @@
 "guide.modifier.windows" = "Left Ctrl";
 "guide.modifier.mac" = "Left ⌘ (Command)";
 "guide.catch.title" = "1. Catch and play";
-"guide.catch.body" = "Hold %@ as you approach Bori to stop it dodging. Rest the pointer on its body to make hearts appear; move the pointer faster for quicker head tilts. Click and drag its body to move it, then release to put it down.";
+"guide.catch.body" = "Hold %@ as you approach Bori to stop it dodging. Rest the pointer on its body to make hearts appear; move the pointer faster for quicker head tilts. Click and drag its body to move it, then release to put it down. Let go mid-swing and it goes tumbling through the air.";
 "guide.customize.title" = "2. Make it yours";
 "guide.customize.body" = "Choose Bori or Ssal and adjust their colour and size from the tray or menu bar. The movement menu controls wandering, pointer avoidance, and dragging.";
 "guide.work.title" = "3. Keep you company at work";
@@ -191,3 +191,5 @@
 "guide.changed.redraw.body" = "Every picture of Bori is new and smoother. Bori throws both paws up when work is finished, and waves one paw when you leave an app you worked in for a while.";
 "guide.changed.video.title" = "Out of the way of your videos";
 "guide.changed.video.body" = "On Windows, with Visual Placement on, Bori moves off a playing video. When you watch full screen, Bori runs off the screen, peeks back in once, and stays hidden until the video is over.";
+"guide.changed.throw.title" = "Give it a toss";
+"guide.changed.throw.body" = "Let go in the middle of a quick drag and Bori tumbles through the air, bounces, and sits there dizzy for a moment. Stop before you let go and it is simply put down, as before.";
