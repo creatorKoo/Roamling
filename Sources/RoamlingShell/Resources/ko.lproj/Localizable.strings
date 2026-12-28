@@ -194,3 +194,5 @@
 "guide.changed.video.body" = "Windows에서 ‘화면 인식’을 켜 두면 영상이 나오는 자리에서 비켜요. 전체 화면으로 볼 때는 화면 밖으로 나가 한 번 빼꼼 보고 숨어 있다가, 영상이 끝나면 돌아와요.";
 "guide.changed.throw.title" = "휙 던지면 데굴데굴";
 "guide.changed.throw.body" = "끌다가 휙 놓으면 데굴데굴 날아가 통통 튀고, 바닥에 떨어져 잠깐 어지러워해요. 멈췄다가 놓으면 전처럼 얌전히 내려와요.";
+"guide.changed.music.title" = "음악이 나오면 고개 까딱";
+"guide.changed.music.body" = "Windows에서 음악을 틀어 두고 보리가 쉬고 있으면, 잠깐 리듬을 타며 고개를 까딱이다가 다시 얌전히 쉬어요. 원치 않으면 ‘인식’ 메뉴에서 끌 수 있어요.";

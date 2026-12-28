@@ -1,6 +1,6 @@
 # 음악에 고개 까딱 (R38)
 
-**공유 코어와 Windows 셸에 구현됐다(실사용 확인 대기).** 요청과 사용자 결정은 [`requests.md`](requests.md) R38. Android와 macOS 셸 배선은
+**공유 코어, Windows 셸, Android 셸에 구현·확인됐다.** 요청과 사용자 결정은 [`requests.md`](requests.md) R38. macOS 셸 배선만
 남아 있다.
 
 ## 1. 원칙 — 코어는 "재생 중"이라는 사실만 받는다
@@ -10,8 +10,8 @@
 
 | | 무엇이 알려 주나 | 권한 | 확인한 정도 |
 |---|---|---|---|
-| Windows | 미디어 재생 정보(SMTC, `GlobalSystemMediaTransportControlsSessionManager`)의 Playing / Paused. 바뀔 때 알려 주는 이벤트가 있다 | 없다 | **쟀다** (2절) |
-| Android | `AudioManager.registerAudioPlaybackCallback` · `isMusicActive()`. 재생하는 앱이 소리의 종류(음악 · 말 · 영화)를 적어 두기도 한다 | 문서에 필요하다는 말이 없다. 제목까지 읽는 `getActiveSessions`는 알림 접근 권한이 들어 안 쓴다 | 문서만 읽었다. 폰에서 안 쟀다 |
+| Windows | 미디어 재생 정보(SMTC, `GlobalSystemMediaTransportControlsSessionManager`)의 Playing / Paused. 바뀔 때 알려 주는 이벤트가 있다 | 없다 | **쟀다** (2절 · 실사용 녹화 확인) |
+| Android | `AudioManager.registerAudioPlaybackCallback` · `activePlaybackConfigurations` (`USAGE_MEDIA` · `CONTENT_TYPE_MOVIE` 분류) | 없다. 제목까지 읽는 `getActiveSessions`는 알림 접근 권한이 들어 안 쓴다 | **쟀다** (API 37 에뮬레이터 실측) |
 | macOS | 못 정했다. 시스템의 "지금 재생 중"은 15.4부터 다른 앱에 막혔다고 여러 개발자가 적었다 | — | 맥에서 알아본다 |
 
 **제목 · 가수 · 어느 앱인지는 읽지 않는다.** 까딱이는 데 쓸 데가 없다.
