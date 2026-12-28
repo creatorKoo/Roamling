@@ -39,9 +39,10 @@ pub enum BehaviorState {
     Greet,
     Thrown,
     Dizzy,
+    Nod,
 }
 
-pub const BEHAVIOR_STATES: [BehaviorState; 22] = [
+pub const BEHAVIOR_STATES: [BehaviorState; 23] = [
     BehaviorState::Idle,
     BehaviorState::Wander,
     BehaviorState::LookAtPointer,
@@ -64,6 +65,7 @@ pub const BEHAVIOR_STATES: [BehaviorState; 22] = [
     BehaviorState::Greet,
     BehaviorState::Thrown,
     BehaviorState::Dizzy,
+    BehaviorState::Nod,
 ];
 
 impl BehaviorState {
@@ -94,6 +96,9 @@ impl BehaviorState {
     /// strands the pet: the caller lays a route the state machine refuses, and
     /// the pet walks it wearing the wrong animation.
     ///
+    /// `Nod` is here so that a pet standing on the user's work gets off it at
+    /// once; an ordinary stroll is put off until the nodding is over.
+    ///
     /// `LookAtPointer` is here for one caller only -- the walk that takes the
     /// pet off the user's work, which must not be refused just because the
     /// cursor happens to be sitting beside it.
@@ -101,7 +106,7 @@ impl BehaviorState {
         matches!(
             self,
             Self::Idle | Self::Dropped | Self::Wander | Self::Observe | Self::Work
-                | Self::LookAtPointer
+                | Self::LookAtPointer | Self::Nod
         )
     }
 
@@ -144,6 +149,9 @@ pub mod timing {
     /// Sitting where it landed until its head stops going round. The built-in
     /// `dizzy` track is as long.
     pub const DIZZY: f64 = 2.2;
+    /// One two-beat groove pass of the built-in `nodding` track (about 81 BPM).
+    /// `pet_runtime/music.rs` decides how many passes.
+    pub const NOD_BEAT: f64 = 1.48;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -165,6 +173,8 @@ pub enum BehaviorInput {
     /// Let go of mid-swing, and come to a stop again.
     Thrown,
     Landed,
+    /// Something to nod along to.
+    BeginNod,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -323,6 +333,11 @@ impl BehaviorController {
             BehaviorInput::Landed => {
                 if self.state == BehaviorState::Thrown {
                     self.transition(BehaviorState::Dizzy, timestamp);
+                }
+            }
+            BehaviorInput::BeginNod => {
+                if self.state == BehaviorState::Idle {
+                    self.transition(BehaviorState::Nod, timestamp);
                 }
             }
         }

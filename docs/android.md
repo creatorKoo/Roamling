@@ -31,6 +31,13 @@
 셸이 할 일 없이 모든 셸에 온다(이미 넘기는 `set_object_size`·`set_scale`을 쓴다). Android 셸이 새 둘을 부르려면
 비공개 저장소에서 `core/`를 이 커밋으로 옮겨 바인딩을 다시 만든다.
 
+## 음악에 고개 까딱 코어 입구 추가 (2026-12-28, R38)
+
+`PetLoop.note_media(is_playing: bool, is_watched: bool)`을 추가했다 — 추가뿐이고 기존 레코드·메서드는 그대로다.
+새로 붙은 capability(`Greet` · `Thrown` · `ThrownLeft` · `Dizzy` · `Nod`, `PET_CAPABILITIES` 인덱스 16–20)와
+`set_celebrate_track` · `set_greet_track`도 함께 추가됐다. Android 셸은 `core/` 서브모듈을 올리고 바인딩을 재생성해
+`AudioManager.registerAudioPlaybackCallback`에서 `note_media`를 넘긴다([`music.md`](music.md)).
+
 ## 이 저장소에서 일할 때 지킬 것
 
 - **FFI 표면(`rust/roamling-core/src/ffi/`)은 Android와의 계약이다.** Swift만 보고 이름·인자·레코드를 바꾸면

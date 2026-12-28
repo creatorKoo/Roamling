@@ -228,6 +228,13 @@ impl PetLoop {
         self.inner.lock().unwrap().greet_morning(now, order);
     }
 
+    /// What the shell's OS says of anything playing (R38): whether audio is
+    /// playing, and whether somebody is watching a video rather than listening.
+    /// Additive; shells that do not report media leave it false.
+    pub fn note_media(&self, is_playing: bool, is_watched: bool) {
+        self.inner.lock().unwrap().note_media(is_playing, is_watched);
+    }
+
     pub fn set_flags(&self, roaming: bool, avoidance: bool, interactions: bool) {
         self.inner
             .lock()

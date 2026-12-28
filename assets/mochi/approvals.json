@@ -11,6 +11,12 @@
     "change": "sixteen cells added to the extension sheet at 112-127: a tumble of eight, two of landing in a heap, six of reeling with spiral eyes",
     "notes": "User picked the falling version off a moving preview on 2026-12-28 (docs/requests.md R37). The closed ring round the spiral eyes came after that preview, for the recolouring. Shown the finished cells, with the build running, the user answered \"너무 귀엽다\" and had it released as 0.7.4."
   },
+  "_nod": {
+    "status": "approved",
+    "approved_at": "2026-12-28",
+    "change": "eight cells added to the extension sheet at 128-135: strong-weak two-beat groove with eyes closed and smiling, one pass in 1.48s (~81 BPM)",
+    "notes": "After seeing the 0.52s six-cell nod in a live desktop recording, the user found it too fast and stiff and asked for a musical groove; shown three groove candidates side by side (output/music-preview/groove-three-ways.gif, docs/requests.md R38), the user picked option 3 (strong-weak double bounce)."
+  },
   "_palette": {
     "status": "approved",
     "approved_at": "2026-08-31",

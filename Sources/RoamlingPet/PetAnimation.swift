@@ -32,6 +32,7 @@ public enum PetCapability: String, CaseIterable, Codable, Hashable, Sendable {
     case thrown
     case thrownLeft
     case dizzy
+    case nod
 }
 
 public extension PetCapability {
@@ -68,7 +69,7 @@ public extension PetCapability {
         case .celebrate: .waving
         case .fail: .failed
         case .sit, .sleep, .gaze, .stretch, .caught, .dragged, .landing, .greet,
-             .thrown, .thrownLeft, .dizzy: nil
+             .thrown, .thrownLeft, .dizzy, .nod: nil
         }
     }
 
@@ -100,6 +101,7 @@ public extension PetCapability {
         case .thrown: ["thrown", "tumbling"]
         case .thrownLeft: ["thrown-left"]
         case .dizzy: ["dizzy"]
+        case .nod: ["nodding", "nod"]
         }
     }
 
@@ -146,6 +148,9 @@ public extension PetCapability {
         case .thrown: .motion(.dragged)
         case .thrownLeft: .motion(.thrown)
         case .dizzy: .meaning(.fail)
+        // A pet with no nod of its own sits as it was. The head tilt is the
+        // nearest thing on every sheet, and it means "I need you".
+        case .nod: .motion(.idle)
         }
     }
 }

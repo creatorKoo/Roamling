@@ -21,6 +21,7 @@ mod away;
 mod evade;
 mod greeting;
 mod holding;
+mod music;
 mod names;
 mod rest;
 mod roaming;
@@ -38,6 +39,8 @@ mod hidden_tests;
 mod moment_tests;
 #[cfg(test)]
 mod movement_policy_tests;
+#[cfg(test)]
+mod music_tests;
 #[cfg(test)]
 mod parked_cursor_tests;
 #[cfg(test)]
@@ -316,6 +319,7 @@ pub struct PetRuntime {
     dragged_cycle_duration: f64,
     /// A phone's morning greeting in progress (R32); never set on a desktop.
     morning: Option<greeting::MorningGreeting>,
+    music: music::Music,
 
     diagnostics: Vec<(String, String)>,
     luminance_requests: Vec<LuminanceRequest>,
@@ -385,6 +389,7 @@ impl PetRuntime {
             caught_transition_duration: 0.0,
             dragged_cycle_duration: 0.4,
             morning: None,
+            music: music::Music::default(),
             diagnostics: Vec::new(),
             luminance_requests: Vec::new(),
             persist_position: false,
@@ -467,7 +472,8 @@ impl PetRuntime {
             | BehaviorState::Stretch
             | BehaviorState::Celebrate
             | BehaviorState::Greet
-            | BehaviorState::Dizzy => 1.0 / 30.0,
+            | BehaviorState::Dizzy
+            | BehaviorState::Nod => 1.0 / 30.0,
             BehaviorState::LookAtPointer => 1.0 / 16.0,
             BehaviorState::Sleep => 1.0 / 2.0,
             _ => 1.0 / 12.0,
@@ -1024,6 +1030,8 @@ impl PetRuntime {
                 self.persist_position = true;
             }
         }
+        // Last, so that the pet is only `Idle` here if nothing else had it.
+        self.update_music(now);
 
         // A direct click is intent on its own. The fast-approach window still
         // drives anticipation, but must not gate the shell's mouse events.

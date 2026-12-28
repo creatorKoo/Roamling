@@ -27,7 +27,7 @@ enum PreW2FrameHashes {
         Asset(
             name: "built-in mochi",
             atlas: "7362511744eb99b6",
-            extensionAtlas: "27d6e4bacf9f8206",
+            extensionAtlas: "ef5d1d572f22b74d",
             frames: [
                 "e727c7f0d1cec8ac", "a84533ada8cc48b0", "589e39669025ab6e", "2018606c60cfed0a",
                 "18612934463fa5a6", "f3dcac570bdb95b7", "04dd55125dfae325", "04dd55125dfae325",
@@ -60,7 +60,9 @@ enum PreW2FrameHashes {
                 "042a8e3edb0bacb4", "199b88b2ad804532", "25c1237c236fccf9", "4ecf381816f50756",
                 "a8466c1a5ef3b659", "0aced959db7dd423", "78e3d18f807912b2", "17893603e380d979",
                 "8baea5b3eb99a24c", "7069d56d19f7d5e2", "4e689df623e20468", "fea8ab9db99ea1bc",
-                "0a58066c8e9681f8", "06c2556a4a3bf2c1", "4941f044e58d6315", "f95ec667123692d9"
+                "0a58066c8e9681f8", "06c2556a4a3bf2c1", "4941f044e58d6315", "f95ec667123692d9",
+                "31719ff2608ea0df", "8176c53d08d21e3a", "c29b851623057af4", "6ce80d7bb2720ded",
+                "e6d470963340d705", "661af422b4b1056f", "a2da54842663e16b", "a626457697aa1a72"
             ]
         ),
         Asset(

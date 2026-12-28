@@ -22,6 +22,7 @@ mod diagnostics;
 mod duplication;
 mod effects;
 mod focus;
+mod media;
 mod persistence;
 mod platform;
 mod settings;
@@ -126,6 +127,9 @@ struct App {
     /// the core only asks for a caret while watching a window, and that watch
     /// starts with one.
     cursor_aware: bool,
+    /// There for as long as the pet nods to music, and gone when that is off:
+    /// then Windows is not asked.
+    media: Option<media::MediaWatch>,
     capturer: capture::Capturer,
     /// The two loopback endpoints, and the channel their threads post to. This
     /// is what makes the pet notice anyone working -- without it the caret and
@@ -300,6 +304,9 @@ fn main() -> Result<()> {
     let interactive = stored.bool(settings::INTERACTIONS, true);
     let visual = stored.bool(settings::VISUAL_PLACEMENT, false);
     let cursor_aware = stored.bool(settings::CURSOR_AWARENESS, false);
+    let media = stored
+        .bool(settings::NOD_TO_MUSIC, true)
+        .then(media::MediaWatch::start);
     let auto_update = stored.bool(settings::AUTO_UPDATE, true);
     // Clamped to the range the menu offers, so a hand-edited settings file
     // cannot produce a pet too small to see or too big to walk around. The
@@ -393,6 +400,7 @@ fn main() -> Result<()> {
             effects,
             visual,
             cursor_aware,
+            media,
             catalog,
             current_package,
             ssal_source,
@@ -758,9 +766,16 @@ fn tick(hwnd: HWND, app: &mut App) {
         refresh_luminance(app, &luminance_requests, now);
     }
 
-    if app.visual && now - app.playback_sampled_at >= PLAYBACK_SAMPLE_INTERVAL {
+    if now - app.playback_sampled_at >= PLAYBACK_SAMPLE_INTERVAL {
         app.playback_sampled_at = now;
-        note_playback(app);
+        let keeps_display_on = platform::keeps_display_on();
+        if app.visual {
+            note_playback(app, keeps_display_on);
+        }
+        // Playing with nobody's eyes on it is what listening looks like from
+        // here: a tab behind another, or a player with no picture.
+        let is_playing = app.media.as_ref().is_some_and(media::MediaWatch::is_playing);
+        app.pet.note_media(is_playing, keeps_display_on);
     }
 
     // Whatever the endpoints took while the loop was elsewhere. Draining here
@@ -929,9 +944,8 @@ fn tick(hwnd: HWND, app: &mut App) {
 }
 
 /// Tells the core what can be told without looking at the screen.
-fn note_playback(app: &mut App) {
+fn note_playback(app: &mut App, is_playing: bool) {
     let position = app.pet.position();
-    let is_playing = platform::keeps_display_on();
     let is_full_screen = (is_playing || app.pet.is_away())
         && app
             .displays
@@ -1372,6 +1386,7 @@ fn menu_state(app: &App) -> tray::MenuState {
         work_apps: work_app_items(app),
         visual: app.visual,
         cursor_aware: app.cursor_aware,
+        nods_to_music: app.media.is_some(),
         agents: [
             (
                 app.tokens[0].0,
@@ -1434,6 +1449,13 @@ unsafe fn perform(hwnd: HWND, chosen: usize, app: &mut App, now: f64) {
             app.cursor_aware = !app.cursor_aware;
             app.settings
                 .set(settings::CURSOR_AWARENESS, app.cursor_aware);
+        }
+        tray::CMD_NOD_TO_MUSIC => {
+            app.media = match app.media.take() {
+                Some(_) => None,
+                None => Some(media::MediaWatch::start()),
+            };
+            app.settings.set(settings::NOD_TO_MUSIC, app.media.is_some());
         }
         picked
             if (tray::CMD_SSAL_PALETTE_BASE

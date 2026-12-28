@@ -32,6 +32,7 @@ pub(super) fn state_name(state: BehaviorState) -> &'static str {
         BehaviorState::Greet => "greet",
         BehaviorState::Thrown => "thrown",
         BehaviorState::Dizzy => "dizzy",
+        BehaviorState::Nod => "nod",
     }
 }
 

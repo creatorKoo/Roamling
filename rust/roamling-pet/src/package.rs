@@ -737,11 +737,11 @@ mod tests {
             br#"{
                 "schemaVersion": 1,
                 "spritesheetPath": "roamling.webp",
-                "frame": {"columns": 8, "rows": 7},
+                "frame": {"columns": 8, "rows": 8},
                 "behaviors": {"sleep": "sleeping"},
                 "animations": {
                     "sleeping": {"frames": [72, 73, 74], "fps": 1.5},
-                    "reaches past the extension": {"frames": [128]}
+                    "reaches past the extension": {"frames": [136]}
                 }
             }"#,
         )
@@ -755,7 +755,7 @@ mod tests {
         let loaded = load(&package).expect("the package did not load");
         assert_eq!(loaded.asset.columns, 8);
         assert_eq!(loaded.asset.rows, 9);
-        assert_eq!(loaded.asset.extension_rows, 7);
+        assert_eq!(loaded.asset.extension_rows, 8);
         assert_eq!(
             loaded.asset.behavior_mappings.get("sleep").map(String::as_str),
             Some("sleeping")
@@ -770,7 +770,7 @@ mod tests {
             .expect("frame 72 is the extension sheet's first cell");
         assert!(matches!(rect.sheet, crate::Sheet::Extension));
         assert_eq!((rect.x, rect.y), (0, 0));
-        // 112 is past 72 + 40, so it is out of range and only costs its own
+        // 136 is past 72 + 64, so it is out of range and only costs its own
         // track -- the pet still loaded.
         assert!(!loaded.asset.tracks.contains_key("reaches past the extension"));
         assert_eq!(loaded.warnings.len(), 1, "{:?}", loaded.warnings);

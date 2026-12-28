@@ -31,9 +31,10 @@ pub enum PetCapability {
     Thrown,
     ThrownLeft,
     Dizzy,
+    Nod,
 }
 
-pub const PET_CAPABILITIES: [PetCapability; 20] = [
+pub const PET_CAPABILITIES: [PetCapability; 21] = [
     PetCapability::Idle,
     PetCapability::MoveLeft,
     PetCapability::MoveRight,
@@ -54,6 +55,7 @@ pub const PET_CAPABILITIES: [PetCapability; 20] = [
     PetCapability::Thrown,
     PetCapability::ThrownLeft,
     PetCapability::Dizzy,
+    PetCapability::Nod,
 ];
 
 /// Which picture a state wears.
@@ -105,6 +107,7 @@ pub fn capability_for(
         BehaviorState::Thrown if velocity_dx < 0.0 => PetCapability::ThrownLeft,
         BehaviorState::Thrown => PetCapability::Thrown,
         BehaviorState::Dizzy => PetCapability::Dizzy,
+        BehaviorState::Nod => PetCapability::Nod,
         BehaviorState::Sad => PetCapability::Fail,
         BehaviorState::Sleep => PetCapability::Sleep,
         BehaviorState::Stretch | BehaviorState::Wake => PetCapability::Stretch,

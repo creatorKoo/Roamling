@@ -46,4 +46,6 @@ public enum BehaviorTiming {
     public static let wake: TimeInterval = 0.7
     public static let stretch: TimeInterval = 1.0
     public static let dizzy: TimeInterval = 2.2
+    /// One two-beat groove pass of the track that draws nodding.
+    public static let nodBeat: TimeInterval = 1.48
 }

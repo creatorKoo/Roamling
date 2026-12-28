@@ -49,7 +49,7 @@ public enum MascotPetFactory {
     private static let poseDerivedRows = 4
     private static let authoredRows = 7
     private static let standardRows = 9
-    private static let extensionSheetRows = 7
+    private static let extensionSheetRows = 8
 
     private enum Pose: Int {
         case idle
@@ -92,7 +92,7 @@ public enum MascotPetFactory {
         return makePoseDerivedPet(kind, images: images)
     }
 
-    /// Mochi ships the standard 8x9 Codex/Petdex rows plus an 8x7 extension.
+    /// Mochi ships the standard 8x9 Codex/Petdex rows plus an 8x8 extension.
     ///
     /// The two sheets are drawn by an unpublished script, and the timings below
     /// are the manifests in `assets/mochi` transcribed. They are written out
@@ -204,6 +204,10 @@ public enum MascotPetFactory {
             reeling += [(5, 0.16), (6, 0.18), (7, 0.22), (2, 0.24)]
             tracks["dizzy"] = track("dizzy", frames:
                 reeling.map { (base + columns * 6 + $0.0, $0.1) }, loops: false)
+            // Nodding along: strong-weak two-beat groove, `nodBeat` long.
+            let nod: [TimeInterval] = [0.22, 0.10, 0.24, 0.18, 0.16, 0.22, 0.18, 0.18]
+            tracks["nodding"] = track("nodding", frames:
+                nod.enumerated().map { (base + columns * 7 + $0.offset, $0.element) })
         }
 
         return PetAsset(
@@ -219,7 +223,7 @@ public enum MascotPetFactory {
                 "gaze": "gaze", "sleep": "sleeping", "caught": "caught",
                 "sit": "sitting", "stretch": "stretching", "celebrate": "celebrate",
                 "greet": "greeting", "thrown": "thrown", "thrownLeft": "thrown-left",
-                "dizzy": "dizzy"
+                "dizzy": "dizzy", "nod": "nodding"
             ],
             extensionAtlas: extensionAtlas,
             extensionColumns: extensionColumns,

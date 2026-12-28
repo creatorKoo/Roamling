@@ -18,6 +18,9 @@ use std::path::{Path, PathBuf};
 pub const ROAMING: &str = "roamling.roaming";
 pub const AVOID_POINTER: &str = "roamling.avoidPointer";
 pub const INTERACTIONS: &str = "roamling.interactions";
+/// Windows-only so far. On from the start: it asks for nothing and reads no
+/// more than "playing" (`media.rs`).
+pub const NOD_TO_MUSIC: &str = "roamling.nodToMusic";
 pub const POSITION_X: &str = "roamling.position.x";
 pub const POSITION_Y: &str = "roamling.position.y";
 pub const HAS_POSITION: &str = "roamling.position.exists";

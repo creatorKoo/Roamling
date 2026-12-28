@@ -128,3 +128,14 @@ Apple Developer Program 연 $99는 **여전히 안 냈다.** 내면 첫 다운�
 - `roamling-appcast verify`(앱에 든 공개키)로 피드·Windows 실행 파일·macOS ZIP의 Ed25519 서명 통과.
 - `roamling.exe`의 제품·파일 버전, `Roamling-Setup.exe`의 제품 버전, ZIP 속 `Info.plist`의 두 버전 모두 0.7.3.
 - Android는 올리지 않았다.
+
+## 0.7.4 배포 결과 (2026-12-28)
+
+- 릴리스 커밋 `56bf42c`, 태그 `v0.7.4`. 담긴 것은 휙 던지기(R37)와 제미나이 창 목록(B14). 사용 안내 revision 5.
+- https://github.com/creatorKoo/Roamling/releases/tag/v0.7.4 에 공개하고 본문에 달라진 점을 적었다.
+- main의 Check Windows `52225298445` · Check macOS `52225298438`(204개 통과)이 끝난 뒤 태그를 밀었다. macOS 검사는 두 번째에 돌았다 — 첫
+  번째는 0.7.3 때처럼 남는 맥 러너가 없어 15분 기다리다 시작도 못 하고 취소됐다. Release 워크플로 `52228694457`은 한 번에 성공했다.
+- 공개 파일 6개를 로그인 없이 받아 GitHub 자산의 SHA-256과 대조했고, `latest`의 피드와 서명이 태그의 것과 바이트까지 같다.
+- `roamling-appcast verify`(앱에 든 공개키)로 피드·Windows 실행 파일·macOS ZIP의 Ed25519 서명 통과.
+- `roamling.exe`의 제품·파일 버전, `Roamling-Setup.exe`의 제품 버전, ZIP 속 `Info.plist`의 두 버전 모두 0.7.4.
+- Android는 올리지 않았다.

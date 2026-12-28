@@ -113,7 +113,7 @@ const CELL_WIDTH: usize = 192;
 const CELL_HEIGHT: usize = 208;
 const COLUMNS: usize = 8;
 const STANDARD_ROWS: usize = 9;
-const EXTENSION_ROWS: usize = 7;
+const EXTENSION_ROWS: usize = 8;
 /// Where Mochi already is, measured over every drawn cell of the shipped
 
 // Drawn by a script that is not published (R34, 2026-12-22). They replaced the
@@ -378,6 +378,13 @@ fn built_in_mochi_from_images(atlas: PetImage, extension_sheet: PetImage) -> Pet
             "dizzy".into(),
             track("dizzy", &dizzy_frames(base + COLUMNS * 6), false),
         );
+        // Nodding along: strong-weak two-beat groove, one pass is `timing::NOD_BEAT`.
+        let nod: Vec<(usize, f64)> = [0.22, 0.10, 0.24, 0.18, 0.16, 0.22, 0.18, 0.18]
+            .iter()
+            .enumerate()
+            .map(|(offset, duration)| (base + COLUMNS * 7 + offset, *duration))
+            .collect();
+        tracks.insert("nodding".into(), track("nodding", &nod, true));
 
         for (behavior, name) in [
             ("gaze", "gaze"),
@@ -390,6 +397,7 @@ fn built_in_mochi_from_images(atlas: PetImage, extension_sheet: PetImage) -> Pet
             ("thrown", "thrown"),
             ("thrownLeft", "thrown-left"),
             ("dizzy", "dizzy"),
+            ("nod", "nodding"),
         ] {
             behavior_mappings.insert(behavior.to_string(), name.to_string());
         }
@@ -549,6 +557,33 @@ mod tests {
         same(PetCapability::Dizzy, PetCapability::Fail);
     }
 
+    /// The core counts beats and hears nothing of the track, so the number is
+    /// written on both sides.
+    #[test]
+    fn a_nod_is_one_beat_long_and_only_bori_has_one() {
+        use roamling_core::{timing, AnimationResolver, PetCapability};
+        let asset = built_in_mochi().unwrap();
+        let resolver =
+            AnimationResolver::new(asset.tracks.clone(), asset.behavior_mappings.clone());
+        let nod = resolver.resolve(PetCapability::Nod).unwrap();
+        assert_eq!(nod.frames.iter().map(|frame| frame.index).collect::<Vec<_>>(),
+            (128..136).collect::<Vec<_>>());
+        assert!((nod.duration() - timing::NOD_BEAT).abs() < 1e-9, "{}", nod.duration());
+        assert!(nod.loops);
+        let extension = asset.extension_atlas.as_ref().unwrap();
+        for index in 128..136 {
+            let cell = asset.frame_rect(index).expect("on the sheet");
+            let middle = ((cell.y + 104) * extension.width + cell.x + 96) * 4 + 3;
+            assert_eq!(extension.pixels[middle], 255, "cell {index} is empty");
+        }
+
+        // Ssal has none, and sits as he was.
+        let ssal = package::built_in_ssal().unwrap().asset;
+        let resolver = AnimationResolver::new(ssal.tracks.clone(), ssal.behavior_mappings.clone());
+        assert_eq!(resolver.resolve(PetCapability::Nod).unwrap().name,
+            resolver.resolve(PetCapability::Idle).unwrap().name);
+    }
+
     /// Both of the dizzy eyes are found, whole, in every cell. Drawn as open
     /// spirals they were not: one was lit on a black cat, and which one changed
     /// from cell to cell.
@@ -574,7 +609,7 @@ mod tests {
     }
 
     /// The sheets are a contract, not just data: `docs/art/mochi-sheet.md` and
-    /// `CLAUDE.md` both pin 8 columns by 9 and 7 rows at 192x208.
+    /// `CLAUDE.md` both pin 8 columns by 9 and 8 rows at 192x208.
     #[test]
     fn the_shipped_sheets_are_the_shape_the_tracks_assume() {
         let asset = built_in_mochi().expect("the built-in mascot has to decode");
@@ -585,7 +620,7 @@ mod tests {
             .as_ref()
             .expect("the extension sheet ships too");
         assert_eq!(extension.width, 8 * 192);
-        assert_eq!(extension.height, 7 * 208);
+        assert_eq!(extension.height, 8 * 208);
     }
 
     // There used to be a test here asserting the pinned palette equalled a

@@ -51,6 +51,8 @@ public enum PetCapabilityMapping {
             return velocityDX < 0 ? .thrownLeft : .thrown
         case .dizzy:
             return .dizzy
+        case .nod:
+            return .nod
         case .sad:
             return .fail
         case .sleep:

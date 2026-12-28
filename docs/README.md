@@ -12,6 +12,7 @@
 | 쓰다듬기 하트와 공통 이펙트 구조 | [`pet-effects-design.md`](pet-effects-design.md) |
 | 더 자주·대각선으로 걷기, 걸음 종류, 쓰다듬기 소리, 누룽 쌀 색 — R31 제안 | [`walk-sound-colour-design.md`](walk-sound-colour-design.md) |
 | 휙 던지면 어떻게 날고 어디서 멈추나 | [`throwing.md`](throwing.md) |
+| 음악에 고개를 까딱이는 흐름과 OS별 신호 (R38) | [`music.md`](music.md) |
 | 사용자 요청과 처리 상태 | [`requests.md`](requests.md) |
 | 보리쌀 표시 이름과 얼굴 아이콘 | [`borissal-brand.md`](borissal-brand.md) |
 | 모듈이 어떻게 갈리고 의존이 어디로 흐르나 | [`architecture.md`](architecture.md) |

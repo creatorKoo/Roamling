@@ -18,6 +18,9 @@ roamling-update = { path = "../roamling-update" }
 [dependencies.windows]
 version = "0.58"
 features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Media_Control",
     "Win32_Foundation",
     "Win32_System_Registry",
     "Win32_Graphics_Gdi",

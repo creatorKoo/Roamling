@@ -39,6 +39,7 @@ pub const CMD_UPDATE_AUTO: usize = 14;
 pub const CMD_LAUNCH_AT_LOGIN: usize = 15;
 pub const CMD_HIDE: usize = 16;
 pub const CMD_USAGE_GUIDE: usize = 18;
+pub const CMD_NOD_TO_MUSIC: usize = 19;
 /// One id per entry in `built_in_mochi_presets`, in menu order.
 pub const CMD_PALETTE_BASE: usize = 300;
 pub const CMD_SSAL_PALETTE_BASE: usize = 400;
@@ -153,6 +154,7 @@ pub struct MenuState {
     pub interactive: bool,
     pub visual: bool,
     pub cursor_aware: bool,
+    pub nods_to_music: bool,
 }
 
 /// The sizes the menu offers, matching `ShellMenu.scaleChoices`.
@@ -365,7 +367,7 @@ unsafe fn build(state: &MenuState) -> Option<HMENU> {
         }
 
         if let Ok(awareness) = CreatePopupMenu() {
-            // On macOS these two are submenus reporting an OS permission the
+            // On macOS the first two are submenus reporting an OS permission the
             // app can only ask for. Windows grants both outright -- there is no
             // prompt to route the user to -- so consent is the checkmark itself.
             // `docs/windows.md`, the permission model.
@@ -376,6 +378,7 @@ unsafe fn build(state: &MenuState) -> Option<HMENU> {
                     "menu.accessibility",
                 ),
                 (checked(state.visual), CMD_VISUAL, "menu.visualPlacement"),
+                (checked(state.nods_to_music), CMD_NOD_TO_MUSIC, "menu.nodToMusic"),
             ] {
                 let label = wide(localized(key));
                 let _ = AppendMenuW(awareness, MF_STRING | flag, id, PCWSTR(label.as_ptr()));
@@ -540,6 +543,7 @@ mod tests {
             interactive: true,
             visual: false,
             cursor_aware: false,
+            nods_to_music: true,
         }
     }
 
@@ -584,6 +588,7 @@ mod tests {
             CMD_INTERACTIONS,
             CMD_VISUAL,
             CMD_CURSOR_AWARE,
+            CMD_NOD_TO_MUSIC,
             CMD_OPEN_PET_FOLDER,
             CMD_COPY_DIAGNOSTICS,
             CMD_ABOUT,
@@ -751,6 +756,7 @@ mod tests {
             vec![
                 CMD_CURSOR_AWARE,
                 CMD_VISUAL,
+                CMD_NOD_TO_MUSIC,
                 CMD_WORK_APP_BASE,
                 CMD_WORK_APP_BASE + 1,
                 agent_one + CMD_AGENT_INSTALL,

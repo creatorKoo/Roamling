@@ -183,7 +183,7 @@ func petLogicTests() -> [LogicTest] {
                     checked += 1
                 }
             }
-            try expect(checked >= 128, "expected the retained Bori sheets at least, checked \(checked)")
+            try expect(checked >= 136, "expected the retained Bori sheets at least, checked \(checked)")
         },
         LogicTest(name: "placeholder implements v2 look directions") {
             let pet = PlaceholderPetFactory.make(images: testImages)
@@ -306,7 +306,7 @@ func petLogicTests() -> [LogicTest] {
 
             // The extension sheet draws what the nine-row contract has no word
             // for, so the built-in authors these rather than borrowing.
-            try expect(pet.addressableFrameCount == 128, "extension sheet missing")
+            try expect(pet.addressableFrameCount == 136, "extension sheet missing")
             for (capability, name) in [
                 (PetCapability.sleep, "sleeping"),
                 (.sit, "sitting"),
@@ -317,7 +317,8 @@ func petLogicTests() -> [LogicTest] {
                 (.greet, "greeting"),
                 (.thrown, "thrown"),
                 (.thrownLeft, "thrown-left"),
-                (.dizzy, "dizzy")
+                (.dizzy, "dizzy"),
+                (.nod, "nodding")
             ] {
                 let resolved = pet.resolver.resolution(capability)
                 try expect(resolved.track?.name == name, "\(capability) took \(resolved)")
@@ -353,11 +354,13 @@ func petLogicTests() -> [LogicTest] {
             try expect(dizzy.frames.map(\.index)
                 == Array(120...127) + [122, 123, 124] + [125, 126, 127, 122])
             try expect(!dizzy.loops, "it comes round once")
+            let nod = try require(pet.tracks["nodding"])
+            try expect(nod.loops && nod.frames.map(\.index) == Array(128...135))
             // Every extension frame has to land on a drawn cell. The sheet has a
             // few spare cells and a wrong index reads one: no crash, no warning, just
             // a pet that plays nothing where it should sit down.
             for name in ["gaze", "sleeping", "caught", "sitting", "stretching", "celebrate", "greeting",
-                         "thrown", "thrown-left", "dizzy"] {
+                         "thrown", "thrown-left", "dizzy", "nodding"] {
                 for frame in try require(pet.tracks[name]).frames {
                     let image = try require(
                         pet.frameImage(at: frame.index),
@@ -377,7 +380,7 @@ func petLogicTests() -> [LogicTest] {
                 ("idle", 1.70), ("sleeping", 2.00), ("caught", 0.60),
                 ("sitting", 2.40), ("gaze", 1.03), ("stretching", 2.60),
                 ("celebrate", 1.20), ("thrown", 0.48), ("thrown-left", 0.48),
-                ("dizzy", BehaviorTiming.dizzy)
+                ("dizzy", BehaviorTiming.dizzy), ("nodding", BehaviorTiming.nodBeat)
             ] {
                 let total = try require(pet.tracks[name]).frames.reduce(0) { $0 + $1.duration }
                 try expect(

@@ -26,6 +26,7 @@ public enum BehaviorState: String, CaseIterable, Codable, Hashable, Sendable {
     case greet
     case thrown
     case dizzy
+    case nod
 }
 
 public extension BehaviorState {
@@ -114,9 +115,9 @@ public struct BehaviorController: Sendable {
     /// an aimless walk while the cursor is being watched, so the sole route
     /// that arrives in this state is the one that takes the pet off the user's
     /// work -- and refusing that left the pet holding the paragraph for as long
-    /// as the cursor sat beside it.
+    /// as the cursor sat beside it. `.nod` is here for the same walk.
     public static let wanderEntryStates: Set<BehaviorState> = [
-        .idle, .dropped, .wander, .observe, .work, .lookAtPointer
+        .idle, .dropped, .wander, .observe, .work, .lookAtPointer, .nod
     ]
 
     /// States that `.beginRest` may start sitting from.

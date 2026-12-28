@@ -145,6 +145,7 @@ pub fn authored_names(capability: PetCapability) -> &'static [&'static str] {
         PetCapability::Thrown => &["thrown", "tumbling"],
         PetCapability::ThrownLeft => &["thrown-left"],
         PetCapability::Dizzy => &["dizzy"],
+        PetCapability::Nod => &["nodding", "nod"],
         PetCapability::MoveLeft | PetCapability::MoveRight | PetCapability::Fail => &[],
     }
 }
@@ -188,6 +189,9 @@ pub fn borrows(capability: PetCapability) -> Option<Borrow> {
         PetCapability::Thrown => Some(Borrow::Motion(PetCapability::Dragged)),
         PetCapability::ThrownLeft => Some(Borrow::Motion(PetCapability::Thrown)),
         PetCapability::Dizzy => Some(Borrow::Meaning(PetCapability::Fail)),
+        // A pet with no nod of its own sits as it was. The head tilt is the
+        // nearest thing on every sheet, and it means "I need you".
+        PetCapability::Nod => Some(Borrow::Motion(PetCapability::Idle)),
     }
 }
 
@@ -440,6 +444,7 @@ pub fn capability_name(capability: PetCapability) -> &'static str {
         PetCapability::Thrown => "thrown",
         PetCapability::ThrownLeft => "thrownLeft",
         PetCapability::Dizzy => "dizzy",
+        PetCapability::Nod => "nod",
     }
 }
 

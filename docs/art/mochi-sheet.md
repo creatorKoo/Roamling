@@ -17,9 +17,9 @@
 14칸으로 다시 그리고 `sleeping`의 웅크린 몸을 80%로 줄였다("잠자기 보리 몸이 너무 커") — 이 둘도 승인됐다.
 
 **2026-12-28에 구르기 8칸과 어지러움 8칸이 두 줄 늘었다 (R37).** 사용자는 움직이는 미리보기를 보고 골랐고, 그 뒤 어지러운 눈에 닫힌
-테두리가 생겼다([`../throwing.md`](../throwing.md) 2절). 전부터 있던 칸은 한 픽셀도 바뀌지 않았다.
+테두리가 생겼다([`../throwing.md`](../throwing.md) 2절). 같은 날 음악에 리듬 타기 8칸이 한 줄 더 늘었다 (R38, [`../music.md`](../music.md)). 전부터 있던 칸은 한 픽셀도 바뀌지 않았다.
 
-QA 게이트는 표준 57칸·확장 53칸 **0실패**로 통과한다. 중심 허용치는 넓혀서 잰다 — 이 시트는 테두리
+QA 게이트는 표준 57칸·확장 61칸 **0실패**로 통과한다. 중심 허용치는 넓혀서 잰다 — 이 시트는 테두리
 상자가 아니라 **머리와 무게중심**을 맞췄다. 달리기의 무게중심은 한 걸음에 10px 움직이고(v3는 16px)
 테두리 상자의 가운데는 23px 움직인다(v3는 1px).
 
@@ -28,7 +28,7 @@ uv run --with pillow --with numpy python ../Roamling-android/scripts/draw_mochi.
 uv run --with pillow --with numpy python scripts/pet_qa.py output/mochi-v5/standard.png --baseline 175 \
     --center-tolerance 99 --row-center-tolerance 99 --allow-airborne r1c0 --allow-airborne r1c1 \
     --allow-airborne r1c4 --allow-airborne r2c0 --allow-airborne r2c1 --allow-airborne r2c4 --allow-airborne r4c2
-uv run --with pillow --with numpy python scripts/pet_qa.py output/mochi-v5/extension.png --rows 7 --baseline 175 \
+uv run --with pillow --with numpy python scripts/pet_qa.py output/mochi-v5/extension.png --rows 8 --baseline 175 \
     --center-tolerance 99 --row-center-tolerance 99 --allow-airborne 5
 ```
 
@@ -41,7 +41,7 @@ uv run --with pillow --with numpy python scripts/pet_qa.py output/mochi-v5/exten
 | | 파일 | 격자 | 픽셀 | 그려진 칸 |
 |---|---|---|---|---|
 | 표준 | `spritesheet.webp` | 8×9 | 1536×1872 | 57 / 72 |
-| 확장 | `roamling.webp` | 8×7 | 1536×1456 | 53 / 56 |
+| 확장 | `roamling.webp` | 8×8 | 1536×1664 | 61 / 64 |
 
 셀은 192×208, 지면선은 구르기 말고 모든 행에서 175다(구르기는 칸 가운데를 축으로 돌아 155~183을 오간다). 확장 인덱스는 패키지 격자 끝에서 이어지므로
 72번이 확장 시트의 첫 칸이다. 확장 시트의 빈 칸은 79 · 110 · 111 셋이다.
@@ -75,6 +75,7 @@ uv run --with pillow --with numpy python scripts/pet_qa.py output/mochi-v5/exten
 | `thrown` | 확장 | 112–119 | 8 | 0.48s | ○ — 나는 속도에 따라 0.3~1.5배속 |
 | `thrown-left` | 확장 | 112, 119–113 | 8 | 0.48s | ○ — 같은 칸을 거꾸로 |
 | `dizzy` | 확장 | 120–127 | 8 (트랙 15) | 2.20s | ✕ — 털썩 두 칸 뒤 눈이 두 바퀴 돌며 느려진다 |
+| `nodding` | 확장 | 128–135 | 8 | 1.48s | ○ — 앉은 채 눈 감고 웃으며 쿵-짝 2박 강약 리듬 (`BehaviorTiming.nodBeat`) |
 
 `idle`과 `failed`는 그려진 칸보다 트랙이 길다. `idle`은 0번 칸을 12번 반복해 1.2초를
 정지로 채우고, `failed`는 40번으로 두 칸 더 돌아와 끝을 중립에서 멈춘다.

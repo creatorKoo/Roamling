@@ -47,6 +47,7 @@ Petdex 행을 그대로 뜻하고, 나머지 8종은 Petdex에 개념이 없는 
 | `greet` | `greet` | row 3 `waving` (`celebrate`에서 빌림) | 만나고 헤어질 때의 손 흔들기 | 대체 |
 | `thrown` | `thrown` / `thrownLeft` | row 6 `waiting` (`dragged`에서 빌림) | ↑ 끌릴 때와 **같은 그림** | 대체 |
 | `dizzy` | `dizzy` | row 5 `failed` (`fail`에서 빌림) | ↑ `sad`와 **같은 그림** | 대체 |
+| `nod` | `nod` | row 0 `idle` (`idle`에서 빌림) | ↑ idle과 **같은 그림** | 대체 |
 | `lookAtPointer` | `gaze` | row 0 `idle` | ↑ idle과 **같은 그림** | substituted |
 | `sit` `sleep` | `sit` `sleep` | row 0 `idle` | ↑ idle과 **같은 그림** | substituted |
 | `caught` `dragged` | `caught` `dragged` | row 6 `waiting` | ↑ `paw`와 **같은 그림** | substituted |
@@ -72,6 +73,7 @@ authored 9 · 나머지는 전부 대체 · placeholder 0. **아홉 행이 전�
 | `greet` | `greet` | 확장 `greeting` 4프레임 | 한 발을 들고 좌우로 흔들기 |
 | `thrown` | `thrown` / `thrownLeft` | 확장 `thrown` 8프레임, **나는 속도에 따라 0.3~1.5배속** | 눈을 질끈 감고 데굴데굴. 왼쪽은 거꾸로 돈다 |
 | `dizzy` | `dizzy` | 확장 `dizzy` 8프레임 | 털썩 떨어져 눈이 빙글빙글 |
+| `nod` | `nod` | 확장 `nodding` 8프레임 | 앉은 채 눈 감고 웃으며 쿵-짝 강약 리듬 타기 |
 
 **만세는 일이 끝났을 때만, 손 흔들기는 만나고 헤어질 때만 (사용자 결정 2026-12-22).** 완료(`achievement`)는 `celebrate`, 3분 넘게 친
 세션의 작별(5b절)과 폰의 아침 인사(3.3)는 `greet`다. 전에는 셋 다 `smallCelebrate`라 작별에도 만세를 했다. 한 발 그림이 없는
@@ -252,6 +254,22 @@ Windows는 새 캡처 때만 필드를 넘기지만 macOS는 매 tick 넘긴다.
 - **빼꼼의 그림** — 상태는 `idle`이지만 셸은 `TickOutput::peeking_from`을 보고 달리기 줄의 마지막 칸을 멈춰 세운다(왼쪽 가장자리면
   `moveRight`, 오른쪽이면 `moveLeft`). Petdex 표준 줄이라 모든 펫에 있다.
 - 테스트는 `pet_runtime/away_tests.rs`, `video.rs`.
+
+### 3.5 음악에 고개 까딱 (R38, 2026-12-28)
+
+**Windows에서 기본으로 켜져 있고, 트레이 메뉴(인식 → 음악에 고개 까딱)에서 끌 수 있다.** 셸은 OS의 미디어 재생 여부(SMTC,
+`roamling-win/src/media.rs`)와 화면을 붙잡는지(`keeps_display_on`)만 코어(`PetRuntime::note_media`)에 넘기고, 소리는 듣지 않는다.
+규칙과 근거는 [`music.md`](music.md)가 정본이다.
+
+```text
+재생 중 + 화면 안 붙잡음 5초 이어짐 ─▶ idle이면 nod 14.8초 (10회, 1.48초/2박) ─▶ idle ─▶ 3~5분 뒤 또 한 번
+                                                                      └─ 멈추거나 영상이 앞에 오면 하던 2박 끝내고 idle
+```
+
+- **앉아 쉬는 중(`idle`)일 때만 시작한다 (`pet_runtime/music.rs`).** agent·일하는 앱·배회·휴식·응시·잡힘 중에는 시작하지 않으며,
+  까딱이는 중에 그중 무엇이든 오거나 글자 위에서 비켜야 하면 즉시 내준다.
+- **그림은 내장 보리에만 있다.** 쌀과 외부 패키지는 `nod`가 `idle`을 빌려 가만히 앉아 있는다(`animation.rs` `borrows`).
+- 테스트는 `pet_runtime/music_tests.rs`.
 
 ## 4. 흐름 B — 커서가 다가올 때
 
@@ -742,10 +760,10 @@ falls through to jumping and the pet throws a full celebration every time it is 
   잠·잡힘은 확장 행이 가져갔다. 이제 집어 올리면 화면이 바뀐다.
 - 대체로 도는 상태 중 **그릴 그림이 없는 것은 없다.** `gaze`는 커서 거리로 `review` 행의
   재생 속도를 바꾸는 방식으로, 나머지는 확장 시트로 해결됐다.
-- **빈 셀은 표준 15칸 · 확장 3칸이다** (구르기와 어지러움 두 줄은 꽉 찼다). 행 단위로는 꽉 찼지만 셀 단위로는 그렇지 않다.
+- **빈 셀은 표준 15칸 · 확장 3칸이다** (구르기·어지러움·리듬 타기 세 줄은 꽉 찼다). 행 단위로는 꽉 찼지만 셀 단위로는 그렇지 않다.
 
   ```text
-  표준 spritesheet.webp (8×9, 57/72)          확장 (8×7, 53/56)
+  표준 spritesheet.webp (8×9, 57/72)          확장 (8×8, 61/64)
   0 idle           XXXXXX..                    9  sleeping+caught  XXXXXXX.
   1 running-right  XXXXXXXX                    10 sitting+손 흔들기  XXXXXXXX
   2 running-left   XXXXXXXX                    11 stretching       XXXXXXXX
@@ -753,7 +771,7 @@ falls through to jumping and the pet throws a full celebration every time it is 
   4 jumping        XXXXX...                    13 stretching 뒤     XXXXXX..
   5 failed         XXXXXXXX                    14 구르기           XXXXXXXX
   6 waiting        XXXXXX..                    15 어지러움         XXXXXXXX
-  7 running        XXXXXX..
+  7 running        XXXXXX..                    16 리듬 타기         XXXXXXXX
   8 review         XXXXXX..
   ```
 

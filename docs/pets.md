@@ -57,8 +57,9 @@ Swift·Rust 테스트, 서명 빌드, DMG·ZIP 검증과 패키지에서 꺼낸 
 | `greet` | `.greet` — 오래 친 세션의 작별, 폰의 아침 인사 | — |
 | `thrown` · `thrownLeft` | `.thrown` — 휙 던져져 나는 중 (왼쪽으로 갈 때 `thrownLeft`) | — |
 | `dizzy` | `.dizzy` — 떨어진 뒤 정신 차리는 중 | — |
+| `nod` | `.nod` — 음악 재생 중 앉아서 고개 까딱 | — |
 
-오른쪽 열이 빈 열하나가 Petdex에 개념이 없는 Roamling 확장이다. 나머지 아홉은 Petdex 행
+오른쪽 열이 빈 열둘이 Petdex에 개념이 없는 Roamling 확장이다. 나머지 아홉은 Petdex 행
 하나를 그대로 뜻하고, **그 뜻은 우리가 정하지 않는다** — `docs/state-contract.md` 참조.
 
 `PetCapabilityMapping`은 일부러 exhaustive switch다. `BehaviorState`에 case를 추가하면
@@ -142,9 +143,10 @@ flowchart LR
     landing --> spark
     thrownLeft --> thrown --> dragged
     dizzy --> fail
+    nod --> idle
 
     classDef borrowed fill:#fde,stroke:#b47
-    class sleep,sit,stretch,gaze,caught,dragged,landing,thrown,thrownLeft,dizzy borrowed
+    class sleep,sit,stretch,gaze,caught,dragged,landing,thrown,thrownLeft,dizzy,nod borrowed
 ```
 
 분홍이 Petdex 규격에 없어서 항상 빌려오는 것들이다. `sit`에 앉은 자세 하나를 알려주면
@@ -184,16 +186,16 @@ FatMochi (제거됨, 8×7)            authored 16 / 대체 1 — 던지기가 �
         running · waiting · watching · waving · working
   대체: greet ← celebrate
 
-보리 (내장, 8×9 + 확장 8×7)       authored 19 / 대체 1
+보리 (내장, 8×9 + 확장 8×8)       authored 20 / 대체 1
   대체: dragged ← caught
 
-Mochi v3 (외부 패키지, 8×9 + 8×3) authored 14 / 대체 6
+Mochi v3 (외부 패키지, 8×9 + 8×3) authored 14 / 대체 7
   대체: dragged ← caught · landing ← jumping · greet ← celebrate ·
-        thrown · thrownLeft ← dragged · dizzy ← fail
+        thrown · thrownLeft ← dragged · dizzy ← fail · nod ← idle
 
-표준 9행만 있는 패키지             authored  9 / 대체 11
+표준 9행만 있는 패키지             authored  9 / 대체 12
   대체: caught · dragged · gaze · sit · sleep · stretch · landing · greet ·
-        thrown · thrownLeft · dizzy
+        thrown · thrownLeft · dizzy · nod
 ```
 
 **확장 시트가 간격을 거의 닫았다.** 표준 아홉 행은 `idle` · 걷기 둘 · `celebrate` ·
@@ -202,7 +204,7 @@ Mochi v3 (외부 패키지, 8×9 + 8×3) authored 14 / 대체 6
 `dragged`는 `caught`와 물리적으로 같은 상황이고, `landing`은 진짜로 hop이라 점프 프레임이
 맞는 그림이다. 내장 빌드는 그 `landing`을 점프 셀에서 역순·논루프로 다시 타이밍한 자기
 트랙으로 들고 있어서 하나가 더 authored다. 내장 보리의 넷째 확장 행은 새 capability가 아니라
-`celebrate`를 자기 그림으로 답하는 것이고(전에는 `waving` 행), 둘째 행 뒤쪽 네 칸의 `greeting`이 하나를, 마지막 두 행의 구르기(양쪽)와 어지러움이 셋을 더해 열아홉이다. 이 값들은
+`celebrate`를 자기 그림으로 답하는 것이고(전에는 `waving` 행), 둘째 행 뒤쪽 네 칸의 `greeting`이 하나를, 구르기(양쪽)·어지러움이 셋을, 마지막 줄의 끄덕끄덕이 하나를 더해 스물이다. 이 값들은
 `Tests/RoamlingLogicTests/PetLogicTests.swift`가 고정한다.
 
 FatMochi가 `greet` 말고 전부인 이유는 **Petdex 규격을 따르지 않기 때문이다.** 8×7에 Roamling
