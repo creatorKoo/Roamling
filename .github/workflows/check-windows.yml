@@ -136,12 +136,14 @@ jobs:
           # where Rust's standard library gets the seed for its hash maps, and
           # the check failed on a binary that was fine. A name not on this list
           # is a new question, not automatically a fault -- but it is a
-          # question this step exists to ask, so it stops here.
+          # question this step exists to ask, so it stops here. powrprof.dll
+          # was asked about on 2026-12-28: it is Windows' own, and says whether
+          # a player is keeping the display on (platform.rs keeps_display_on).
           $osOwned = @(
             'advapi32.dll','bcryptprimitives.dll','comctl32.dll','comdlg32.dll',
             'd3d11.dll','dwmapi.dll','dxgi.dll','gdi32.dll','kernel32.dll',
-            'ntdll.dll','oleaut32.dll','shell32.dll','user32.dll','version.dll',
-            'winhttp.dll','ws2_32.dll'
+            'ntdll.dll','oleaut32.dll','powrprof.dll','shell32.dll','user32.dll',
+            'version.dll','winhttp.dll','ws2_32.dll'
           )
           $strays = $imports | Where-Object {
             $_ -notin $osOwned -and $_ -notlike 'api-ms-win-*'
