@@ -115,6 +115,12 @@ DLL이 0개다. 그래서 W6이 DLL 수집도 스테이징도 없이 끝났다.
 - **마우스 좌우를 바꾼 사용자의 "누르고 있음"은 오른쪽 버튼이다** (`platform::primary_button`). `GetAsyncKeyState`는 물리
   버튼을 보고 `WM_LBUTTONDOWN`은 설정을 따른다.
 
+## 보리 창에 제목을 주지 않는다
+
+보리 창은 캡처에 찍히지 않는다(`WDA_EXCLUDEFROMCAPTURE`). 제목까지 있으면 다른 프로그램의 "공유할 창" 목록에 오르고, 목록을 만드는 쪽이
+오지 않을 그림을 **5초** 기다린다. 제미나이가 공유할 창을 못 잡은 까닭이다(2026-12-28, `requests.md` B14). 제목 없는 창과 주인 창이 있는
+창은 목록에 안 오른다. 캡처에서 빼는 창을 새로 만들면 둘 중 하나로 만든다(`main.rs` `create_window`, `effects.rs`).
+
 ## 권한 모델 — macOS와 갈리는 자리
 
 **Windows에서는 권한 프롬프트가 없다.** Screen Recording 승인도 Accessibility 승인도 없이

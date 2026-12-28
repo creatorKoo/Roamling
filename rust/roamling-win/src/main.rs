@@ -51,7 +51,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Instant;
 use strings::localized;
-use windows::core::{w, Result, PCWSTR};
+use windows::core::{w, Result};
 use windows::Win32::Foundation::{
     CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, WPARAM,
 };
@@ -699,12 +699,14 @@ fn create_window() -> Result<HWND> {
     // stealing focus from whatever the user is typing into.
     let ex =
         WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;
-    let title: Vec<u16> = localized("app.name").encode_utf16().chain(std::iter::once(0)).collect();
+    // No title, on purpose. A titled window is offered in every "share a window"
+    // list, and this one gives no picture: it is kept out of captures. Whoever
+    // builds the list waits five seconds for it, as Gemini does.
     unsafe {
         CreateWindowExW(
             ex,
             class,
-            PCWSTR(title.as_ptr()),
+            None,
             WS_POPUP,
             0,
             0,
@@ -1750,7 +1752,9 @@ unsafe fn dispatch(hwnd: HWND, msg: u32, wp: WPARAM, app: &mut App) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{desktop_changed, hold_durations, make_work_app_items, peeking_frame, scale_under};
+    use super::{
+        create_window, desktop_changed, hold_durations, make_work_app_items, peeking_frame, scale_under,
+    };
     use roamling_core::animation::standard_tracks;
     use roamling_core::{AnimationResolver, DisplaySnapshot, ScreenSide, WorldPoint, WorldRect};
     use std::collections::HashMap;
@@ -1758,6 +1762,17 @@ mod tests {
     fn display(id: &str, x: f64, scale: f64) -> DisplaySnapshot {
         let frame = WorldRect::new(x, 0.0, 1280.0, 800.0);
         DisplaySnapshot { id: id.into(), name: id.into(), frame, visible_frame: frame, scale }
+    }
+
+    #[test]
+    fn the_pet_is_not_offered_as_a_window_to_share() {
+        use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, GetWindowTextLengthW};
+        unsafe {
+            let window = create_window().expect("a window");
+            let length = GetWindowTextLengthW(window);
+            DestroyWindow(window).ok();
+            assert_eq!(length, 0);
+        }
     }
 
     #[test]
