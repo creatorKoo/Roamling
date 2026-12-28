@@ -37,9 +37,11 @@ pub enum BehaviorState {
     Celebrate,
     Sad,
     Greet,
+    Thrown,
+    Dizzy,
 }
 
-pub const BEHAVIOR_STATES: [BehaviorState; 20] = [
+pub const BEHAVIOR_STATES: [BehaviorState; 22] = [
     BehaviorState::Idle,
     BehaviorState::Wander,
     BehaviorState::LookAtPointer,
@@ -60,6 +62,8 @@ pub const BEHAVIOR_STATES: [BehaviorState; 20] = [
     BehaviorState::Celebrate,
     BehaviorState::Sad,
     BehaviorState::Greet,
+    BehaviorState::Thrown,
+    BehaviorState::Dizzy,
 ];
 
 impl BehaviorState {
@@ -70,6 +74,16 @@ impl BehaviorState {
     /// The pointer owns the pet outright.
     pub fn is_held(self) -> bool {
         matches!(self, Self::Caught | Self::Dragged)
+    }
+
+    /// Flying from the hand, or reeling from the landing.
+    pub fn is_tumbling(self) -> bool {
+        matches!(self, Self::Thrown | Self::Dizzy)
+    }
+
+    /// In the hand, or not yet over having been: nothing else has the pet.
+    pub fn is_in_play(self) -> bool {
+        self.is_held() || self.is_tumbling()
     }
 
     /// States that `BeginWander` may start roaming from.
@@ -127,6 +141,9 @@ pub mod timing {
     /// Petdex's number, and stays the length of both for a pet that answers
     /// with the `waving` row.
     pub const FULL_CELEBRATE: f64 = 1.2;
+    /// Sitting where it landed until its head stops going round. The built-in
+    /// `dizzy` track is as long.
+    pub const DIZZY: f64 = 2.2;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -145,6 +162,9 @@ pub enum BehaviorInput {
     Reaction(CompanionReaction),
     MeaningfulActivity,
     Tick,
+    /// Let go of mid-swing, and come to a stop again.
+    Thrown,
+    Landed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -246,12 +266,12 @@ impl BehaviorController {
                 }
             }
             BehaviorInput::BeginStretch => {
-                if !self.state.is_held() {
+                if !self.state.is_in_play() {
                     self.transition(BehaviorState::Stretch, timestamp);
                 }
             }
             BehaviorInput::BeginInterestTravel => {
-                if !self.state.is_held() {
+                if !self.state.is_in_play() {
                     self.transition(BehaviorState::TravelToInterest, timestamp);
                 }
             }
@@ -272,7 +292,7 @@ impl BehaviorController {
                 }
             }
             BehaviorInput::Reaction(reaction) => {
-                if !self.state.is_held() {
+                if !self.state.is_in_play() {
                     let next = match reaction {
                         CompanionReaction::Glance | CompanionReaction::Observe => {
                             BehaviorState::Observe
@@ -295,6 +315,16 @@ impl BehaviorController {
                 }
             }
             BehaviorInput::Tick => self.settle_transient_state(timestamp),
+            BehaviorInput::Thrown => {
+                if self.state.is_held() {
+                    self.transition(BehaviorState::Thrown, timestamp);
+                }
+            }
+            BehaviorInput::Landed => {
+                if self.state == BehaviorState::Thrown {
+                    self.transition(BehaviorState::Dizzy, timestamp);
+                }
+            }
         }
 
         BehaviorTransition {
@@ -305,7 +335,7 @@ impl BehaviorController {
     }
 
     fn handle_pointer(&mut self, proximity: PointerProximity, timestamp: f64) {
-        if self.state.is_held() {
+        if self.state.is_in_play() {
             return;
         }
         if self.state.is_resting() && proximity != PointerProximity::Far {
@@ -343,6 +373,7 @@ impl BehaviorController {
             BehaviorState::Sad if age >= timing::SAD => BehaviorState::Idle,
             BehaviorState::Spark if age >= timing::SPARK => BehaviorState::Idle,
             BehaviorState::Observe if age >= timing::OBSERVE => BehaviorState::Idle,
+            BehaviorState::Dizzy if age >= timing::DIZZY => BehaviorState::Idle,
             _ => return,
         };
         self.transition(next, timestamp);

@@ -737,11 +737,11 @@ mod tests {
             br#"{
                 "schemaVersion": 1,
                 "spritesheetPath": "roamling.webp",
-                "frame": {"columns": 8, "rows": 5},
+                "frame": {"columns": 8, "rows": 7},
                 "behaviors": {"sleep": "sleeping"},
                 "animations": {
                     "sleeping": {"frames": [72, 73, 74], "fps": 1.5},
-                    "reaches past the extension": {"frames": [112]}
+                    "reaches past the extension": {"frames": [128]}
                 }
             }"#,
         )
@@ -755,7 +755,7 @@ mod tests {
         let loaded = load(&package).expect("the package did not load");
         assert_eq!(loaded.asset.columns, 8);
         assert_eq!(loaded.asset.rows, 9);
-        assert_eq!(loaded.asset.extension_rows, 5);
+        assert_eq!(loaded.asset.extension_rows, 7);
         assert_eq!(
             loaded.asset.behavior_mappings.get("sleep").map(String::as_str),
             Some("sleeping")

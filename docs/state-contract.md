@@ -121,6 +121,8 @@ resolver는 이 선언에서 후보를 **생성한다.** 손으로 쓴 이름 �
 | `caught` | `.meaning(.paw)` | 올려다보는 자세 | 같음 |
 | `dragged` | `.meaning(.caught)` | | 같음 |
 | `greet` (2026-12-22 신설) | `.meaning(.celebrate)` | 만남과 헤어짐 — L0의 `waving`은 완료 신호라 차지하지 않고 빌린다 | 없음 |
+| `thrown` · `thrownLeft` (2026-12-28 신설) | `.motion(.dragged)` · `.motion(.thrown)` | 던져져 나는 중 — L0에 개념 없음 | 없음 |
+| `dizzy` (2026-12-28 신설) | `.meaning(.fail)` | 던져진 뒤 정신 차리는 중 — L0에 개념 없음 | 없음 |
 
 바뀐 건 다섯이고 그중 둘은 신설이다. 설치된 `mochi-v2`에서의 결과.
 

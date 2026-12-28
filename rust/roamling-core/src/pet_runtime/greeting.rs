@@ -31,7 +31,7 @@ impl PetRuntime {
     /// Start the morning greeting. `order` is the friend's place among those
     /// out, so they get up one after another. A pet in the hand is left be.
     pub fn greet_morning(&mut self, now: f64, order: u32) {
-        if self.behavior.state().is_held() {
+        if self.behavior.state().is_in_play() {
             return;
         }
         self.is_evade_transitioning = false;

@@ -38,6 +38,8 @@ impl PetRuntime {
         self.is_click_reaction_pending = false;
         self.is_dragging = false;
         self.is_evade_transitioning = false;
+        self.flight = None;
+        self.grip = Default::default();
         self.movement.cancel_route(true);
         self.behavior.handle(BehaviorInput::CatchBegan, now);
         self.caught_animation_until = now + self.caught_transition_duration;
@@ -61,6 +63,7 @@ impl PetRuntime {
             self.is_dragging = true;
             self.behavior.handle(BehaviorInput::DragMoved, now);
         }
+        self.grip.moved(pointer, now);
         self.movement
             .teleport(pointer.offset(self.drag_offset), true);
         self.interaction(now, None, true)
@@ -78,6 +81,11 @@ impl PetRuntime {
         if was_dragged || self.is_dragging {
             self.movement
                 .teleport(pointer.offset(self.drag_offset), true);
+            if self.throw(pointer, now) {
+                let mut output = self.interaction(now, Some(false), true);
+                output.reschedule_after = Some(1.0 / 60.0);
+                return output;
+            }
             self.finish_drop(now);
             let mut output = self.interaction(now, Some(false), true);
             output.persist_position = true;

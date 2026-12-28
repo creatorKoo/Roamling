@@ -49,7 +49,7 @@ public enum MascotPetFactory {
     private static let poseDerivedRows = 4
     private static let authoredRows = 7
     private static let standardRows = 9
-    private static let extensionSheetRows = 5
+    private static let extensionSheetRows = 7
 
     private enum Pose: Int {
         case idle
@@ -92,7 +92,7 @@ public enum MascotPetFactory {
         return makePoseDerivedPet(kind, images: images)
     }
 
-    /// Mochi ships the standard 8x9 Codex/Petdex rows plus an 8x5 extension.
+    /// Mochi ships the standard 8x9 Codex/Petdex rows plus an 8x7 extension.
     ///
     /// The two sheets are drawn by an unpublished script, and the timings below
     /// are the manifests in `assets/mochi` transcribed. They are written out
@@ -192,6 +192,18 @@ public enum MascotPetFactory {
             ]
             tracks["greeting"] = track("greeting", frames:
                 wave.map { (base + columns + 4 + $0.0, $0.1) }, loops: false)
+            // Thrown: once round in 0.48s, and the other way round to the left.
+            tracks["thrown"] = track("thrown", frames:
+                (0..<8).map { (base + columns * 5 + $0, 0.06) })
+            tracks["thrown-left"] = track("thrown-left", frames:
+                (0..<8).map { (base + columns * 5 + (8 - $0) % 8, 0.06) })
+            // Down in a heap, then the head goes round twice, slower and slower.
+            // As long as the core sits it there (`BehaviorTiming.dizzy`).
+            var reeling: [(Int, TimeInterval)] = [(0, 0.16), (1, 0.16)]
+            for turn in 0..<9 { reeling.append((2 + turn % 6, 0.12)) }
+            reeling += [(5, 0.16), (6, 0.18), (7, 0.22), (2, 0.24)]
+            tracks["dizzy"] = track("dizzy", frames:
+                reeling.map { (base + columns * 6 + $0.0, $0.1) }, loops: false)
         }
 
         return PetAsset(
@@ -206,7 +218,8 @@ public enum MascotPetFactory {
             behaviorMappings: extensionAtlas == nil ? [:] : [
                 "gaze": "gaze", "sleep": "sleeping", "caught": "caught",
                 "sit": "sitting", "stretch": "stretching", "celebrate": "celebrate",
-                "greet": "greeting"
+                "greet": "greeting", "thrown": "thrown", "thrownLeft": "thrown-left",
+                "dizzy": "dizzy"
             ],
             extensionAtlas: extensionAtlas,
             extensionColumns: extensionColumns,

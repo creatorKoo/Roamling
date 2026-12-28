@@ -24,6 +24,7 @@ mod holding;
 mod names;
 mod rest;
 mod roaming;
+mod throwing;
 
 #[cfg(test)]
 mod avoidance_off_tests;
@@ -46,6 +47,8 @@ mod restart_tests;
 #[cfg(test)]
 mod roaming_style_tests;
 #[cfg(test)]
+mod throwing_tests;
+#[cfg(test)]
 mod unplugged_tests;
 #[cfg(test)]
 mod walk_cut_short_tests;
@@ -61,7 +64,7 @@ use crate::behavior::{BehaviorInput, BehaviorState};
 use crate::capability::{capability_for, PetCapability};
 use crate::display_policy::{crossing, placement_frame, placement_world};
 use crate::emptiness::LuminanceField;
-use crate::geometry::{swift_max, swift_min, WorldPoint, WorldRect, WorldSize, WorldVector};
+use crate::geometry::{clamped, swift_max, swift_min, WorldPoint, WorldRect, WorldSize, WorldVector};
 use crate::movement::{MovementConfiguration, MovementController};
 use crate::placement::{
     PetSituation, PlacementConfiguration, PlacementDirector, PlacementIntent, PlacementPolicy,
@@ -294,6 +297,9 @@ pub struct PetRuntime {
     is_click_reaction_pending: bool,
     is_dragging: bool,
     drag_offset: WorldVector,
+    /// Where the hand has just been, and what became of it when it let go.
+    grip: throwing::Grip,
+    flight: Option<throwing::Flight>,
     last_pointer_decision: Option<PointerDecision>,
     is_evade_transitioning: bool,
     /// The current walk is one the pet owes the user: it is standing on their
@@ -366,6 +372,8 @@ impl PetRuntime {
             is_click_reaction_pending: false,
             is_dragging: false,
             drag_offset: WorldVector::ZERO,
+            grip: throwing::Grip::default(),
+            flight: None,
             last_pointer_decision: None,
             is_evade_transitioning: false,
             escape_route_active: false,
@@ -450,14 +458,16 @@ impl PetRuntime {
             BehaviorState::Wander
             | BehaviorState::EvadePointer
             | BehaviorState::FindSleepSpot
-            | BehaviorState::TravelToInterest => 1.0 / 60.0,
+            | BehaviorState::TravelToInterest
+            | BehaviorState::Thrown => 1.0 / 60.0,
             BehaviorState::Caught
             | BehaviorState::Dragged
             | BehaviorState::Dropped
             | BehaviorState::Wake
             | BehaviorState::Stretch
             | BehaviorState::Celebrate
-            | BehaviorState::Greet => 1.0 / 30.0,
+            | BehaviorState::Greet
+            | BehaviorState::Dizzy => 1.0 / 30.0,
             BehaviorState::LookAtPointer => 1.0 / 16.0,
             BehaviorState::Sleep => 1.0 / 2.0,
             _ => 1.0 / 12.0,
@@ -646,7 +656,7 @@ impl PetRuntime {
             .set_configuration(proposed.pointer_configuration());
         self.pointer_model.reset();
         self.movement.set_maximum_speed(self.walking_speed());
-        if pause_changed && !self.movement.has_route() && !self.behavior.state().is_held() {
+        if pause_changed && !self.movement.has_route() && !self.behavior.state().is_in_play() {
             self.next_wander_at = now + proposed.wander_delay(0.5);
         }
     }
@@ -672,6 +682,10 @@ impl PetRuntime {
         self.placement.forget_travel_off(&self.world, self.object_size);
         self.movement.teleport(clamped, true);
         self.next_wander_at = now + 1.0;
+        if self.flight.is_some() {
+            // Its walls and its floor are gone.
+            self.end_flight(now);
+        }
         clamped
     }
 
@@ -729,7 +743,7 @@ impl PetRuntime {
         let roll = self.rng.unit();
         let effects = self.activity.resume_pending_if_ready(
             self.behavior.state() == BehaviorState::Idle,
-            self.behavior.state().is_held(),
+            self.behavior.state().is_in_play(),
             self.cannot_react(),
             roll,
             now,
@@ -758,7 +772,11 @@ impl PetRuntime {
             self.cancel_rest_for_activity(now);
         }
         if self.behavior.state().is_held() && !input.primary_button_down {
-            if !self.is_click_reaction_pending || now >= self.click_reaction_until {
+            // The button was seen up before the shell's own word of it came.
+            let is_thrown = self.is_dragging && self.throw(input.pointer, now);
+            if !is_thrown
+                && (!self.is_click_reaction_pending || now >= self.click_reaction_until)
+            {
                 self.finish_drop(now);
             }
         }
@@ -768,7 +786,7 @@ impl PetRuntime {
             self.is_leaving_video = false;
             self.crossing_clear = None;
         }
-        if self.crossing_clear.is_none() && !self.behavior.state().is_held() {
+        if self.crossing_clear.is_none() && !self.behavior.state().is_in_play() {
             if let Some((clear, route)) = crossing(
                 &self.displays, self.movement.position(),
                 self.movement.remaining_waypoints(), self.object_size,
@@ -839,8 +857,9 @@ impl PetRuntime {
 
         self.update_cornered(now);
         let is_away = self.update_away(now, delta_time, approach_held || is_adored);
+        let is_thrown = self.update_throw(now, delta_time);
 
-        if !is_away && !self.behavior.state().is_held() {
+        if !is_away && !is_thrown && !self.behavior.state().is_held() {
             // Gather, decide, apply. The decision runs every tick even when
             // something else owns the pet, so the seat verdict is never stale
             // by the time placement is allowed to act on it.
@@ -1053,7 +1072,7 @@ impl PetRuntime {
         let roll = self.rng.unit();
         let effects = self.activity.handle_event(
             event,
-            self.behavior.state().is_held(),
+            self.behavior.state().is_in_play(),
             self.cannot_react(),
             roll,
             now,
@@ -1117,6 +1136,7 @@ impl PetRuntime {
             | BehaviorState::TravelToInterest => {
                 self.tuning.locomotion_animation_rate() * self.running_scale()
             }
+            BehaviorState::Thrown => self.spin_rate(),
             BehaviorState::WaitingForUser => HEAD_TILT_BASE_RATE,
             BehaviorState::LookAtPointer if self.is_petted => self.petting_animation_rate,
             BehaviorState::LookAtPointer => self
@@ -1331,13 +1351,18 @@ impl PetRuntime {
 
     /// What a work app is told when it asks for the pet. `Celebrate`, `Sad` and
     /// `Greet` are the three that say something ended, and nothing re-sends
-    /// them: covered once, they are gone.
+    /// them: covered once, they are gone. A pet that was thrown has to come
+    /// round first, and is asked again when it has.
     fn desk_access(&self) -> DeskAccess {
         if self.cannot_react() {
             DeskAccess::Resting
         } else if matches!(
             self.behavior.state(),
-            BehaviorState::Celebrate | BehaviorState::Sad | BehaviorState::Greet
+            BehaviorState::Celebrate
+                | BehaviorState::Sad
+                | BehaviorState::Greet
+                | BehaviorState::Thrown
+                | BehaviorState::Dizzy
         ) {
             DeskAccess::Telling
         } else {
@@ -1482,7 +1507,9 @@ impl PetRuntime {
             | BehaviorState::Wake
             | BehaviorState::Stretch
             | BehaviorState::Caught
-            | BehaviorState::Dragged => {}
+            | BehaviorState::Dragged
+            | BehaviorState::Thrown
+            | BehaviorState::Dizzy => {}
             _ => {
                 // Only a lasting condition is worn continuously. A moment is
                 // delivered once and then the pet is simply present.

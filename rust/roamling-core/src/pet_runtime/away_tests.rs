@@ -480,6 +480,36 @@ fn it_stays_where_it_was_put_with_roaming_off_and_in_the_hand() {
     assert!(!room.is_on_screen());
 }
 
+/// Nobody put it where a throw ends, so it does not get those seconds there.
+#[test]
+fn thrown_on_to_the_film_it_leaves_as_soon_as_it_is_up() {
+    let mut room = during_the_film();
+    room.event(CompanionEventKind::AttentionRequired, 1.0);
+    room.run(2.0);
+    room.event(CompanionEventKind::ActivityEnded, 1.0);
+    let mut hand = WorldPoint::new(10.0, room.pet.position().y);
+    room.pet.pointer_down(hand, room.now);
+    for _ in 0..12 {
+        room.now += 0.01;
+        hand = hand.offset(WorldVector::new(25.0, -10.0));
+        room.pet.pointer_dragged(hand, 50.0, room.now);
+    }
+    room.pet.pointer_up(hand, true, room.now);
+    assert_eq!(room.pet.state(), BehaviorState::Thrown);
+    let seen = room.run(9.0);
+    let mut states: Vec<_> = seen.iter().map(|(_, out)| out.state).collect();
+    states.dedup();
+    assert_eq!(
+        states[..4],
+        // The hop is it noticing.
+        [BehaviorState::Thrown, BehaviorState::Dizzy, BehaviorState::Spark, BehaviorState::Wander],
+    );
+    let up = seen.iter().position(|(_, out)| out.state == BehaviorState::Spark).unwrap();
+    assert!(seen[..up].iter().all(|(_, out)| shows(out.position)));
+    room.run(6.0);
+    assert!(!room.is_on_screen());
+}
+
 #[test]
 fn hiding_resizing_and_a_changed_desk_leave_it_where_it_can_be_found() {
     // Shown again from the menu, it shows itself.

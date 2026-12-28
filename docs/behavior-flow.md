@@ -45,19 +45,21 @@ Petdex 행을 그대로 뜻하고, 나머지 8종은 Petdex에 개념이 없는 
 | `celebrate` | `celebrate` | row 3 `waving` | 앞발 들어 인사 (4프레임) | authored |
 | `sad` | `fail` | row 5 `failed` | 축 처지는 8프레임 | authored |
 | `greet` | `greet` | row 3 `waving` (`celebrate`에서 빌림) | 만나고 헤어질 때의 손 흔들기 | 대체 |
+| `thrown` | `thrown` / `thrownLeft` | row 6 `waiting` (`dragged`에서 빌림) | ↑ 끌릴 때와 **같은 그림** | 대체 |
+| `dizzy` | `dizzy` | row 5 `failed` (`fail`에서 빌림) | ↑ `sad`와 **같은 그림** | 대체 |
 | `lookAtPointer` | `gaze` | row 0 `idle` | ↑ idle과 **같은 그림** | substituted |
 | `sit` `sleep` | `sit` `sleep` | row 0 `idle` | ↑ idle과 **같은 그림** | substituted |
 | `caught` `dragged` | `caught` `dragged` | row 6 `waiting` | ↑ `paw`와 **같은 그림** | substituted |
 | `wake` `stretch` | `stretch` | row 0 `idle` | ↑ idle과 **같은 그림** | substituted |
 | `dropped` | `landing` | row 4 `jumping` | ↑ `spark`와 **같은 그림** | substituted |
 
-authored 9 · substituted 7 · placeholder 0. **아홉 행이 전부 쓰인다** — `waving`이 완료
+authored 9 · 나머지는 전부 대체 · placeholder 0. **아홉 행이 전부 쓰인다** — `waving`이 완료
 축하를 맡으면서 마지막 빈자리가 채워졌다.
 
 ### 확장 시트가 바꾸는 것
 
 위 표는 **Petdex 9행만 있는 패키지**의 결과다. `roamling.json`이 있으면 그 위에 얹힌다.
-내장 보리는 여섯 항목을 확장 시트에서 직접 그린다.
+내장 보리는 아래를 확장 시트에서 직접 그린다.
 
 | 상태 | capability | 확장 후 재생되는 행 | 그 그림 |
 |---|---|---|---|
@@ -68,6 +70,8 @@ authored 9 · substituted 7 · placeholder 0. **아홉 행이 전부 쓰인다**
 | `wake` `stretch` | `stretch` | 확장 `stretching` 14프레임 | 웅크린 채 졸린 눈을 뜨고, 기지개 켜고, 일어나 앉아 눈을 한 번 깜빡이기 |
 | `celebrate` | `celebrate` | 확장 `celebrate` 8프레임 | 두 발을 들고 두 번 흔드는 만세 |
 | `greet` | `greet` | 확장 `greeting` 4프레임 | 한 발을 들고 좌우로 흔들기 |
+| `thrown` | `thrown` / `thrownLeft` | 확장 `thrown` 8프레임, **나는 속도에 따라 0.3~1.5배속** | 눈을 질끈 감고 데굴데굴. 왼쪽은 거꾸로 돈다 |
+| `dizzy` | `dizzy` | 확장 `dizzy` 8프레임 | 털썩 떨어져 눈이 빙글빙글 |
 
 **만세는 일이 끝났을 때만, 손 흔들기는 만나고 헤어질 때만 (사용자 결정 2026-12-22).** 완료(`achievement`)는 `celebrate`, 3분 넘게 친
 세션의 작별(5b절)과 폰의 아침 인사(3.3)는 `greet`다. 전에는 셋 다 `smallCelebrate`라 작별에도 만세를 했다. 한 발 그림이 없는
@@ -272,6 +276,10 @@ Windows는 새 캡처 때만 필드를 넘기지만 macOS는 매 tick 넘긴다.
                                         dropped (row 4, 점프 그림)
                                             └ 0.84초 ─▶ idle
 ```
+
+**휙 놓으면 던져진다 (R37, 2026-12-28).** 놓기 직전 0.1초의 손이 1초에 화면 짧은 변 하나보다 빨랐으면 `dropped`가 아니라
+`thrown`이다 — 포물선으로 떨어지고, 화면 끝과 바닥에서 튕기고, 멈추면 `dizzy` 2.2초 뒤 `idle`이다. 그동안은 커서도 소식도
+끼어들지 못하고, 다시 잡는 것만 된다. 규칙 전부는 [`throwing.md`](throwing.md), 근거는 `pet_runtime/throwing.rs`.
 
 자고 있을 때 커서가 가까이 오면 rest가 즉시 취소되고 `wake`로 간다(흐름 A의 오른쪽 경로).
 쳐다보거나 피하는 것은 기지개가 끝난 뒤다 — 그동안에도 잡을 수는 있다.
@@ -626,6 +634,8 @@ differential 픽스처 10개가 위치로 이름을 부른다.
 | `work` | **최대 5분** | 다음 이벤트·커서·배회·휴식. 5분 동안 소식이 없으면 놓는다 | 상태 타이머는 없음 — 위와 같은 `expire_silent` |
 | `lookAtPointer` | 커서가 170px 안에 있는 동안 — 배회가 켜져 있으면 7초 남짓까지 | 커서 이탈, 또는 7초 넘긴 응시 뒤 떠남 | `handlePointer` · `PlacementDirector::stroll_verdict` |
 | `caught` / `dragged` | 마우스를 놓을 때까지 | mouseUp | `petOverlayMouseUp` |
+| `thrown` | 대개 **2~4초**, 최대 6초 | 바닥에서 멈춤 · 다시 잡기 | `pet_runtime/throwing.rs` `end_flight` |
+| `dizzy` | **2.2초** | 고정 — 잡기만 끊는다 | `timing::DIZZY` |
 | 화면 밖에 숨음 (3.4) | 영상이 도는 동안. 멈춘 영상은 **10분** | 전체 화면을 끄고 **2초** · 영상이 그냥 없어지고 **15초** · agent의 승인 대기(빼꼼만) · 잡기 | `pet_runtime/away.rs` · `video.rs` `FORGET_AFTER` |
 | 휴식 진입 조건 | 사용자 입력 **75초** 무발생 | — | `RestConfiguration.idleBeforeRest` |
 | 지정 앱 타이핑 유지 | 마지막 키 입력 후 **10초** | 키가 멈춤 → 갸웃 | `focus_activity.rs` `TYPING_WINDOW` |
@@ -732,17 +742,17 @@ falls through to jumping and the pet throws a full celebration every time it is 
   잠·잡힘은 확장 행이 가져갔다. 이제 집어 올리면 화면이 바뀐다.
 - 대체로 도는 상태 중 **그릴 그림이 없는 것은 없다.** `gaze`는 커서 거리로 `review` 행의
   재생 속도를 바꾸는 방식으로, 나머지는 확장 시트로 해결됐다.
-- **빈 셀은 표준 15칸 · 확장 3칸이다.** 행 단위로는 꽉 찼지만 셀 단위로는 그렇지 않다.
+- **빈 셀은 표준 15칸 · 확장 3칸이다** (구르기와 어지러움 두 줄은 꽉 찼다). 행 단위로는 꽉 찼지만 셀 단위로는 그렇지 않다.
 
   ```text
-  표준 spritesheet.webp (8×9, 57/72)          확장 (8×5, 37/40)
+  표준 spritesheet.webp (8×9, 57/72)          확장 (8×7, 53/56)
   0 idle           XXXXXX..                    9  sleeping+caught  XXXXXXX.
   1 running-right  XXXXXXXX                    10 sitting+손 흔들기  XXXXXXXX
   2 running-left   XXXXXXXX                    11 stretching       XXXXXXXX
   3 waving         XXXX....                    12 celebrate        XXXXXXXX
   4 jumping        XXXXX...                    13 stretching 뒤     XXXXXX..
-  5 failed         XXXXXXXX
-  6 waiting        XXXXXX..
+  5 failed         XXXXXXXX                    14 구르기           XXXXXXXX
+  6 waiting        XXXXXX..                    15 어지러움         XXXXXXXX
   7 running        XXXXXX..
   8 review         XXXXXX..
   ```

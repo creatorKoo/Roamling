@@ -28,9 +28,12 @@ pub enum PetCapability {
     Dragged,
     Landing,
     Greet,
+    Thrown,
+    ThrownLeft,
+    Dizzy,
 }
 
-pub const PET_CAPABILITIES: [PetCapability; 17] = [
+pub const PET_CAPABILITIES: [PetCapability; 20] = [
     PetCapability::Idle,
     PetCapability::MoveLeft,
     PetCapability::MoveRight,
@@ -48,6 +51,9 @@ pub const PET_CAPABILITIES: [PetCapability; 17] = [
     PetCapability::Dragged,
     PetCapability::Landing,
     PetCapability::Greet,
+    PetCapability::Thrown,
+    PetCapability::ThrownLeft,
+    PetCapability::Dizzy,
 ];
 
 /// Which picture a state wears.
@@ -95,6 +101,10 @@ pub fn capability_for(
         BehaviorState::WaitingForUser => PetCapability::Paw,
         BehaviorState::Celebrate => PetCapability::Celebrate,
         BehaviorState::Greet => PetCapability::Greet,
+        // It rolls the way it goes.
+        BehaviorState::Thrown if velocity_dx < 0.0 => PetCapability::ThrownLeft,
+        BehaviorState::Thrown => PetCapability::Thrown,
+        BehaviorState::Dizzy => PetCapability::Dizzy,
         BehaviorState::Sad => PetCapability::Fail,
         BehaviorState::Sleep => PetCapability::Sleep,
         BehaviorState::Stretch | BehaviorState::Wake => PetCapability::Stretch,

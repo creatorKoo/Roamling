@@ -210,7 +210,7 @@ failed 8 · waiting 6 · running 6 · review 6. 더 그리면 뒤는 아무도 �
 | | 내장 마스코트 | Petdex/Codex pet package |
 |---|---|---|
 | 파일 | `Sources/RoamlingPet/Resources/BuiltInPets/*` | `~/.codex/pets/<id>/spritesheet.webp` + `pet.json` |
-| 배치 | 8열 × 9행 + 확장 보리 8×5 · 쌀 8×3 | v1 8×**9**, v2 8×**11** |
+| 배치 | 8열 × 9행 + 확장 보리 8×7 · 쌀 8×3 | v1 8×**9**, v2 8×**11** |
 
 **내장 보리의 시트는 `draw_mochi.py`가 그린다 (R34, 2026-12-22).** 그림을 고치려면 그 파일의 숫자를
 고쳐 다시 그린다 — 시트의 픽셀을 손대지 않는다. **그 스크립트는 비공개 Android 저장소의 `scripts/`에 있고 여기로 가져오지

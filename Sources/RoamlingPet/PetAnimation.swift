@@ -29,6 +29,9 @@ public enum PetCapability: String, CaseIterable, Codable, Hashable, Sendable {
     case dragged
     case landing
     case greet
+    case thrown
+    case thrownLeft
+    case dizzy
 }
 
 public extension PetCapability {
@@ -64,7 +67,8 @@ public extension PetCapability {
         case .spark: .jumping
         case .celebrate: .waving
         case .fail: .failed
-        case .sit, .sleep, .gaze, .stretch, .caught, .dragged, .landing, .greet: nil
+        case .sit, .sleep, .gaze, .stretch, .caught, .dragged, .landing, .greet,
+             .thrown, .thrownLeft, .dizzy: nil
         }
     }
 
@@ -93,6 +97,9 @@ public extension PetCapability {
         case .landing: ["landing"]
         // Not `wave`: that is another name for the Petdex row.
         case .greet: ["greeting", "greet"]
+        case .thrown: ["thrown", "tumbling"]
+        case .thrownLeft: ["thrown-left"]
+        case .dizzy: ["dizzy"]
         }
     }
 
@@ -135,6 +142,10 @@ public extension PetCapability {
         // Landing is the one that really is a hop, so it takes the jump row
         // directly instead of routing through celebrate, which now waves.
         case .landing: .motion(.spark)
+        // Limp in the air as it was in the hand, and sorry for itself after.
+        case .thrown: .motion(.dragged)
+        case .thrownLeft: .motion(.thrown)
+        case .dizzy: .meaning(.fail)
         }
     }
 }

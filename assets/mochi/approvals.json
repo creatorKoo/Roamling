@@ -6,6 +6,11 @@
     "change": "every cell redrawn from geometry by draw_mochi.py, which is kept out of this repository; the row entries below are the v3 drawing these poses were taken from",
     "notes": "User approved all 88 cells after five rounds, asking in turn for the old poses with only the lines smoother, more cheer frames, a kneading that presses rather than nods, small cat paws, a sad row whose body keeps its size, more detail, and soft toes. The quotes are in docs/requests.md R34. New since v3: a one-pawed wave at 84-87, which a goodbye plays, and an eight-frame cheer at 96-103 that a finished turn plays for 1.2s. A first draft with newly invented poses was turned down as less cute; do not propose new poses for these rows without asking."
   },
+  "_throw": {
+    "status": "approved",
+    "change": "sixteen cells added to the extension sheet at 112-127: a tumble of eight, two of landing in a heap, six of reeling with spiral eyes",
+    "notes": "User picked the falling version off a moving preview on 2026-12-28 (docs/requests.md R37). The closed ring round the spiral eyes came after that preview, for the recolouring. Shown the finished cells, with the build running, the user answered \"너무 귀엽다\" and had it released as 0.7.4."
+  },
   "_palette": {
     "status": "approved",
     "approved_at": "2026-08-31",

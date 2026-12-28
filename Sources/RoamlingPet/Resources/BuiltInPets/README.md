@@ -16,7 +16,7 @@ by the shared Rust `ssal::Source`, with no per-colour images. See `docs/ssal-pal
 
 Bori's two sheets were redrawn on 2026-12-22 by a script that is their source and
 is not published: `mochi-standard-atlas.webp` (8x9) plus `mochi-extension-atlas.webp`
-(8x5), with 192x208 cells. What is on them is `docs/art/mochi-sheet.md`.
+(8x7), with 192x208 cells. What is on them is `docs/art/mochi-sheet.md`.
 `mochi-poses.png` is the original approved identity/fallback sheet and keeps the
 earlier drawing. The palette engine always works from the neutral sheets before
 premultiplication.

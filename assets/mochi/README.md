@@ -6,7 +6,7 @@ a script that is not published, taking the poses from these. The v3 sheets are i
 history before that and in an installed `~/.codex/pets/mochi-v3`. `pet.json` and
 `roamling.json` describe the new sheets, which ship as
 `Sources/RoamlingPet/Resources/BuiltInPets/mochi-standard-atlas.webp` (8×9) and
-`mochi-extension-atlas.webp` (8×5).
+`mochi-extension-atlas.webp` (8×7).
 
 ```text
 pet.json  roamling.json   the package contract the two sheets belong to

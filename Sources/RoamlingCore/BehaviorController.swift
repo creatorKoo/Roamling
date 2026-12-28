@@ -24,6 +24,19 @@ public enum BehaviorState: String, CaseIterable, Codable, Hashable, Sendable {
     case celebrate
     case sad
     case greet
+    case thrown
+    case dizzy
+}
+
+public extension BehaviorState {
+    /// In the hand, or flying from it, or reeling from the landing: nothing
+    /// else has the pet. Which of them it is, `rust/roamling-core` decides.
+    var isInPlay: Bool {
+        switch self {
+        case .caught, .dragged, .thrown, .dizzy: true
+        default: false
+        }
+    }
 }
 
 public enum CompanionReaction: String, Codable, Hashable, Sendable {
@@ -144,9 +157,9 @@ public struct BehaviorController: Sendable {
         case .sleepSpotReached:
             if state == .findSleepSpot { transition(to: .sleep, at: timestamp) }
         case .beginStretch:
-            if state != .caught && state != .dragged { transition(to: .stretch, at: timestamp) }
+            if !state.isInPlay { transition(to: .stretch, at: timestamp) }
         case .beginInterestTravel:
-            if state != .caught && state != .dragged {
+            if !state.isInPlay {
                 transition(to: .travelToInterest, at: timestamp)
             }
         case let .pointer(proximity):
@@ -158,7 +171,7 @@ public struct BehaviorController: Sendable {
         case .mouseReleased:
             if state == .caught || state == .dragged { transition(to: .dropped, at: timestamp) }
         case let .reaction(reaction):
-            guard state != .caught && state != .dragged else { break }
+            guard !state.isInPlay else { break }
             switch reaction {
             case .glance: transition(to: .observe, at: timestamp)
             case .observe: transition(to: .observe, at: timestamp)
@@ -180,7 +193,7 @@ public struct BehaviorController: Sendable {
     }
 
     private mutating func handlePointer(_ proximity: PointerProximity, at timestamp: TimeInterval) {
-        guard state != .caught && state != .dragged else { return }
+        guard !state.isInPlay else { return }
         if state.isResting, proximity != .far {
             transition(to: .wake, at: timestamp)
         }
@@ -219,6 +232,8 @@ public struct BehaviorController: Sendable {
             transition(to: .idle, at: timestamp)
         case .observe where age >= BehaviorTiming.observe:
             // `review` is a Petdex duration state: it plays once and hands back.
+            transition(to: .idle, at: timestamp)
+        case .dizzy where age >= BehaviorTiming.dizzy:
             transition(to: .idle, at: timestamp)
         default:
             break

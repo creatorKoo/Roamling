@@ -46,6 +46,11 @@ public enum PetCapabilityMapping {
             return .celebrate
         case .greet:
             return .greet
+        // It rolls the way it goes.
+        case .thrown:
+            return velocityDX < 0 ? .thrownLeft : .thrown
+        case .dizzy:
+            return .dizzy
         case .sad:
             return .fail
         case .sleep:

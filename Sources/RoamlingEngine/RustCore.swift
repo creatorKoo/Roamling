@@ -590,7 +590,7 @@ public extension RustCoreTestBridge {
 public let behaviorStateOrder: [BehaviorState] = [
     .idle, .wander, .lookAtPointer, .evadePointer, .caught, .dragged, .dropped,
     .sit, .findSleepSpot, .sleep, .wake, .stretch, .travelToInterest, .observe,
-    .spark, .work, .waitingForUser, .celebrate, .sad, .greet
+    .spark, .work, .waitingForUser, .celebrate, .sad, .greet, .thrown, .dizzy
 ]
 
 private let pointerProximityOrder: [PointerProximity] = [
@@ -1341,5 +1341,5 @@ extension RustCore {
 let petCapabilityOrder: [PetCapability] = [
     .idle, .moveLeft, .moveRight, .sit, .sleep, .work, .observe, .gaze,
     .paw, .spark, .celebrate, .fail, .stretch, .caught, .dragged, .landing,
-    .greet
+    .greet, .thrown, .thrownLeft, .dizzy
 ]

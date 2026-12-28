@@ -41,8 +41,9 @@ public enum BehaviorTiming {
     /// length other than the jump's own cuts that row mid-air.
     public static let dropped: TimeInterval = 0.840
 
-    /// Roamling-only. Petdex has no word for waking from a nap or stretching, so
-    /// these are the only two lengths here that are ours to choose.
+    /// Roamling-only. Petdex has no word for waking from a nap, stretching or
+    /// coming round from a throw, so these are the lengths here that are ours.
     public static let wake: TimeInterval = 0.7
     public static let stretch: TimeInterval = 1.0
+    public static let dizzy: TimeInterval = 2.2
 }

@@ -16,17 +16,20 @@
 **2026-12-22 사용자가 88칸 전부를 승인했고(원문은 `docs/requests.md` R34) 빌드에 들어가 있다.** 같은 날 `stretching`을
 14칸으로 다시 그리고 `sleeping`의 웅크린 몸을 80%로 줄였다("잠자기 보리 몸이 너무 커") — 이 둘도 승인됐다.
 
-QA 게이트는 표준 57칸·확장 37칸 **0실패**로 통과한다. 중심 허용치는 넓혀서 잰다 — 이 시트는 테두리
+**2026-12-28에 구르기 8칸과 어지러움 8칸이 두 줄 늘었다 (R37).** 사용자는 움직이는 미리보기를 보고 골랐고, 그 뒤 어지러운 눈에 닫힌
+테두리가 생겼다([`../throwing.md`](../throwing.md) 2절). 전부터 있던 칸은 한 픽셀도 바뀌지 않았다.
+
+QA 게이트는 표준 57칸·확장 53칸 **0실패**로 통과한다. 중심 허용치는 넓혀서 잰다 — 이 시트는 테두리
 상자가 아니라 **머리와 무게중심**을 맞췄다. 달리기의 무게중심은 한 걸음에 10px 움직이고(v3는 16px)
 테두리 상자의 가운데는 23px 움직인다(v3는 1px).
 
 ```sh
-uv run --with pillow --with numpy python ../Roamling-android/scripts/draw_mochi.py --out output/mochi-v4
-uv run --with pillow --with numpy python scripts/pet_qa.py output/mochi-v4/standard.png --baseline 175 \
+uv run --with pillow --with numpy python ../Roamling-android/scripts/draw_mochi.py --out output/mochi-v5
+uv run --with pillow --with numpy python scripts/pet_qa.py output/mochi-v5/standard.png --baseline 175 \
     --center-tolerance 99 --row-center-tolerance 99 --allow-airborne r1c0 --allow-airborne r1c1 \
     --allow-airborne r1c4 --allow-airborne r2c0 --allow-airborne r2c1 --allow-airborne r2c4 --allow-airborne r4c2
-uv run --with pillow --with numpy python scripts/pet_qa.py output/mochi-v4/extension.png --rows 5 --baseline 175 \
-    --center-tolerance 99 --row-center-tolerance 99
+uv run --with pillow --with numpy python scripts/pet_qa.py output/mochi-v5/extension.png --rows 7 --baseline 175 \
+    --center-tolerance 99 --row-center-tolerance 99 --allow-airborne 5
 ```
 
 통과한 두 PNG를 무손실 WebP로 바꿔 `BuiltInPets/`에 넣고, 풀어서 픽셀이 같은지 본다. 색칠은 눈을 잉크
@@ -38,9 +41,9 @@ uv run --with pillow --with numpy python scripts/pet_qa.py output/mochi-v4/exten
 | | 파일 | 격자 | 픽셀 | 그려진 칸 |
 |---|---|---|---|---|
 | 표준 | `spritesheet.webp` | 8×9 | 1536×1872 | 57 / 72 |
-| 확장 | `roamling.webp` | 8×5 | 1536×1040 | 37 / 40 |
+| 확장 | `roamling.webp` | 8×7 | 1536×1456 | 53 / 56 |
 
-셀은 192×208, 지면선은 모든 행에서 175다. 확장 인덱스는 패키지 격자 끝에서 이어지므로
+셀은 192×208, 지면선은 구르기 말고 모든 행에서 175다(구르기는 칸 가운데를 축으로 돌아 155~183을 오간다). 확장 인덱스는 패키지 격자 끝에서 이어지므로
 72번이 확장 시트의 첫 칸이다. 확장 시트의 빈 칸은 79 · 110 · 111 셋이다.
 
 앱이 쓰는 것은 `Sources/RoamlingPet/Resources/BuiltInPets/`(내장)이다. **설치된
@@ -69,6 +72,9 @@ uv run --with pillow --with numpy python scripts/pet_qa.py output/mochi-v4/exten
 | `stretching` | 확장 | 88–95, 104–109 | 14 (트랙 15) | 2.60s (칸마다 다름 — 가장 늘어난 f6 · f7에서 0.68) | ✕ — 마지막 칸은 `idle`의 0번이다 |
 | `celebrate` | 확장 | 96–103 | 8 (트랙 10) | 1.20s | ✕ — 두 발을 들고 100·101을 두 번 오간다 |
 | `greeting` | 확장 | 84–87 | 4 (트랙 11) | 1.20s | ✕ — 한 발을 들고 85·87을 오간다. 작별과 아침 인사 |
+| `thrown` | 확장 | 112–119 | 8 | 0.48s | ○ — 나는 속도에 따라 0.3~1.5배속 |
+| `thrown-left` | 확장 | 112, 119–113 | 8 | 0.48s | ○ — 같은 칸을 거꾸로 |
+| `dizzy` | 확장 | 120–127 | 8 (트랙 15) | 2.20s | ✕ — 털썩 두 칸 뒤 눈이 두 바퀴 돌며 느려진다 |
 
 `idle`과 `failed`는 그려진 칸보다 트랙이 길다. `idle`은 0번 칸을 12번 반복해 1.2초를
 정지로 채우고, `failed`는 40번으로 두 칸 더 돌아와 끝을 중립에서 멈춘다.

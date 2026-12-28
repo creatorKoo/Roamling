@@ -72,7 +72,9 @@ fn direct_touch_uses_the_shared_catch_drag_and_drop_without_arming_a_mouse() {
     pet.pointer_dragged(WorldPoint::new(240.0, 250.0), 140.0, 10.1);
     assert_eq!(pet.position(), WorldPoint::new(200.0, 200.0));
     assert_eq!(pet.state(), BehaviorState::Dragged);
-    let dropped = pet.pointer_up(WorldPoint::new(500.0, 900.0), false, 10.2);
+    // Carried there and held: let go on the way it would be a throw (R37).
+    pet.pointer_dragged(WorldPoint::new(500.0, 900.0), 800.0, 10.2);
+    let dropped = pet.pointer_up(WorldPoint::new(500.0, 900.0), false, 10.5);
     assert!(dropped.persist_position);
     assert!(!pet.state().is_held());
     assert!(pet.position().x <= 352.0 && pet.position().y <= 718.0);

@@ -386,6 +386,8 @@ impl PetRuntime {
                     | BehaviorState::Sad
                     | BehaviorState::Greet
                     | BehaviorState::Spark
+                    | BehaviorState::Thrown
+                    | BehaviorState::Dizzy
             );
         if is_busy {
             return false;

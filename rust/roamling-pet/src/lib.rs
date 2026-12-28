@@ -113,7 +113,7 @@ const CELL_WIDTH: usize = 192;
 const CELL_HEIGHT: usize = 208;
 const COLUMNS: usize = 8;
 const STANDARD_ROWS: usize = 9;
-const EXTENSION_ROWS: usize = 5;
+const EXTENSION_ROWS: usize = 7;
 /// Where Mochi already is, measured over every drawn cell of the shipped
 
 // Drawn by a script that is not published (R34, 2026-12-22). They replaced the
@@ -233,6 +233,15 @@ fn greeting_frames(start: usize) -> Vec<(usize, f64)> {
         .iter()
         .map(|(offset, duration)| (start + offset, *duration))
         .collect()
+}
+
+/// Down in a heap, then the head goes round twice, slower and slower: 2.2 s, as
+/// long as `timing::DIZZY` sits it there.
+fn dizzy_frames(start: usize) -> Vec<(usize, f64)> {
+    let mut frames = vec![(start, 0.16), (start + 1, 0.16)];
+    frames.extend((0..9).map(|turn| (start + 2 + turn % 6, 0.12)));
+    frames.extend([(5, 0.16), (6, 0.18), (7, 0.22), (2, 0.24)].map(|(cell, step)| (start + cell, step)));
+    frames
 }
 
 fn track(name: &str, frames: &[(usize, f64)], loops: bool) -> PetAnimationTrack {
@@ -359,6 +368,16 @@ fn built_in_mochi_from_images(atlas: PetImage, extension_sheet: PetImage) -> Pet
             "celebrate".into(),
             track("celebrate", &cheering_frames(base + COLUMNS * 3), false),
         );
+        // Thrown: once round in 0.48 s, and the other way round to the left.
+        let tumble = range(base + COLUMNS * 5, 8, 0.06);
+        let mut other_way = tumble.clone();
+        other_way[1..].reverse();
+        tracks.insert("thrown".into(), track("thrown", &tumble, true));
+        tracks.insert("thrown-left".into(), track("thrown-left", &other_way, true));
+        tracks.insert(
+            "dizzy".into(),
+            track("dizzy", &dizzy_frames(base + COLUMNS * 6), false),
+        );
 
         for (behavior, name) in [
             ("gaze", "gaze"),
@@ -368,6 +387,9 @@ fn built_in_mochi_from_images(atlas: PetImage, extension_sheet: PetImage) -> Pet
             ("stretch", "stretching"),
             ("celebrate", "celebrate"),
             ("greet", "greeting"),
+            ("thrown", "thrown"),
+            ("thrownLeft", "thrown-left"),
+            ("dizzy", "dizzy"),
         ] {
             behavior_mappings.insert(behavior.to_string(), name.to_string());
         }
@@ -493,8 +515,66 @@ mod tests {
         }
     }
 
+    /// The core holds these two states and hears nothing of the tracks, so the
+    /// numbers are written on both sides.
+    #[test]
+    fn being_thrown_has_art_of_its_own_as_long_as_its_states() {
+        use roamling_core::{timing, AnimationResolver, PetCapability};
+        let asset = built_in_mochi().unwrap();
+        let resolver =
+            AnimationResolver::new(asset.tracks.clone(), asset.behavior_mappings.clone());
+        let cells = |capability| -> Vec<usize> {
+            resolver.resolve(capability).unwrap().frames.iter().map(|frame| frame.index).collect()
+        };
+        assert_eq!(cells(PetCapability::Thrown), (112..120).collect::<Vec<_>>());
+        assert_eq!(cells(PetCapability::ThrownLeft), [112, 119, 118, 117, 116, 115, 114, 113]);
+        let dizzy = resolver.resolve(PetCapability::Dizzy).unwrap();
+        assert!((dizzy.duration() - timing::DIZZY).abs() < 1e-9, "{}", dizzy.duration());
+        assert!(!dizzy.loops);
+        let extension = asset.extension_atlas.as_ref().unwrap();
+        for index in 112..128 {
+            let cell = asset.frame_rect(index).expect("on the sheet");
+            let middle = ((cell.y + 104) * extension.width + cell.x + 96) * 4 + 3;
+            assert_eq!(extension.pixels[middle], 255, "cell {index} is empty");
+        }
+
+        // Ssal has neither. He goes limp, and then he is sorry for himself.
+        let ssal = package::built_in_ssal().unwrap().asset;
+        let resolver = AnimationResolver::new(ssal.tracks.clone(), ssal.behavior_mappings.clone());
+        let same = |capability, other| {
+            assert_eq!(resolver.resolve(capability).unwrap().name, resolver.resolve(other).unwrap().name);
+        };
+        same(PetCapability::Thrown, PetCapability::Dragged);
+        same(PetCapability::ThrownLeft, PetCapability::Dragged);
+        same(PetCapability::Dizzy, PetCapability::Fail);
+    }
+
+    /// Both of the dizzy eyes are found, whole, in every cell. Drawn as open
+    /// spirals they were not: one was lit on a black cat, and which one changed
+    /// from cell to cell.
+    #[test]
+    fn both_dizzy_eyes_take_the_eye_colour() {
+        const EYE: u8 = 2;
+        let extension = PetImageSource::decode(EXTENSION).expect("extension");
+        let map = extension.region_map((CELL_WIDTH, CELL_HEIGHT));
+        for column in 2..COLUMNS {
+            let eye = |from: usize, to: usize| {
+                (6 * CELL_HEIGHT..7 * CELL_HEIGHT)
+                    .flat_map(|y| (from..to).map(move |x| (x, y)))
+                    .filter(|(x, y)| {
+                        map.regions()[y * CELL_WIDTH * COLUMNS + column * CELL_WIDTH + x] == EYE
+                    })
+                    .count()
+            };
+            for (from, to) in [(0, 87), (87, CELL_WIDTH)] {
+                let pixels = eye(from, to);
+                assert!((240..300).contains(&pixels), "cell {column}, from {from}: {pixels}");
+            }
+        }
+    }
+
     /// The sheets are a contract, not just data: `docs/art/mochi-sheet.md` and
-    /// `CLAUDE.md` both pin 8 columns by 9 and 5 rows at 192x208.
+    /// `CLAUDE.md` both pin 8 columns by 9 and 7 rows at 192x208.
     #[test]
     fn the_shipped_sheets_are_the_shape_the_tracks_assume() {
         let asset = built_in_mochi().expect("the built-in mascot has to decode");
@@ -505,7 +585,7 @@ mod tests {
             .as_ref()
             .expect("the extension sheet ships too");
         assert_eq!(extension.width, 8 * 192);
-        assert_eq!(extension.height, 5 * 208);
+        assert_eq!(extension.height, 7 * 208);
     }
 
     // There used to be a test here asserting the pinned palette equalled a

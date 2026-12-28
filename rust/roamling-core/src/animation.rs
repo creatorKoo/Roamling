@@ -142,6 +142,9 @@ pub fn authored_names(capability: PetCapability) -> &'static [&'static str] {
         PetCapability::Caught => &["caught"],
         PetCapability::Dragged => &["dragged"],
         PetCapability::Landing => &["landing"],
+        PetCapability::Thrown => &["thrown", "tumbling"],
+        PetCapability::ThrownLeft => &["thrown-left"],
+        PetCapability::Dizzy => &["dizzy"],
         PetCapability::MoveLeft | PetCapability::MoveRight | PetCapability::Fail => &[],
     }
 }
@@ -181,6 +184,10 @@ pub fn borrows(capability: PetCapability) -> Option<Borrow> {
         // Landing really is a hop, so it takes the jump row directly instead of
         // routing through celebrate, which now waves.
         PetCapability::Landing => Some(Borrow::Motion(PetCapability::Spark)),
+        // Limp in the air as it was in the hand, and sorry for itself after.
+        PetCapability::Thrown => Some(Borrow::Motion(PetCapability::Dragged)),
+        PetCapability::ThrownLeft => Some(Borrow::Motion(PetCapability::Thrown)),
+        PetCapability::Dizzy => Some(Borrow::Meaning(PetCapability::Fail)),
     }
 }
 
@@ -430,6 +437,9 @@ pub fn capability_name(capability: PetCapability) -> &'static str {
         PetCapability::Dragged => "dragged",
         PetCapability::Landing => "landing",
         PetCapability::Greet => "greet",
+        PetCapability::Thrown => "thrown",
+        PetCapability::ThrownLeft => "thrownLeft",
+        PetCapability::Dizzy => "dizzy",
     }
 }
 

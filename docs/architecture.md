@@ -283,8 +283,8 @@ requested capability
     -> idle
 ```
 
-후보 목록은 손으로 쓰지 않고 capability의 선언에서 생성한다. `PetCapability`의 16종 중
-9종은 `petdexState`로 Petdex 행 하나를 지목하고, 나머지 7종은 Petdex에 개념이 없어
+후보 목록은 손으로 쓰지 않고 capability의 선언에서 생성한다. `PetCapability`의 20종 중
+9종은 `petdexState`로 Petdex 행 하나를 지목하고, 나머지 11종은 Petdex에 개념이 없어
 `borrows`로 내려간다. 자세한 근거는 `docs/state-contract.md`.
 
 예:
@@ -297,6 +297,8 @@ celebrate  -> celebrate -> waving -> idle
 greet      -> greeting -> (celebrate) waving -> idle
 spark      -> spark -> jumping -> idle
 landing    -> landing -> (spark) jumping -> idle
+thrown     -> thrown -> (dragged) -> (caught) -> (paw) waiting -> idle
+dizzy      -> dizzy -> (fail) failed -> idle
 gaze       -> gaze / watching -> idle
 caught     -> caught -> (paw) waiting -> idle
 ```
