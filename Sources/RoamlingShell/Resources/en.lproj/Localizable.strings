@@ -186,3 +186,8 @@
 
 "guide.changed.ssal.title" = "Meet BoriSsal";
 "guide.changed.ssal.body" = "Ssal the puppy has joined the family. Choose a friend and one of nine colours from the Bori and Ssal menus. Ssal wears matching coat and eye colours, and your choice stays after restarting.";
+
+"guide.changed.redraw.title" = "Bori, redrawn";
+"guide.changed.redraw.body" = "Every picture of Bori is new and smoother. Bori throws both paws up when work is finished, and waves one paw when you leave an app you worked in for a while.";
+"guide.changed.video.title" = "Out of the way of your videos";
+"guide.changed.video.body" = "On Windows, with Visual Placement on, Bori moves off a playing video. When you watch full screen, Bori runs off the screen, peeks back in once, and stays hidden until the video is over.";

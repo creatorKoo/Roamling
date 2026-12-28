@@ -186,3 +186,8 @@
 
 "guide.changed.ssal.title" = "보리와 쌀, 이제 보리쌀이에요";
 "guide.changed.ssal.body" = "강아지 쌀이 새 가족이 됐어요. 보리와 쌀 메뉴에서 친구와 아홉 가지 색을 고를 수 있어요. 쌀은 털과 눈 색이 함께 바뀌고, 선택은 앱을 다시 켜도 유지돼요.";
+
+"guide.changed.redraw.title" = "새로 그린 보리";
+"guide.changed.redraw.body" = "보리 그림을 전부 더 매끈하게 새로 그렸어요. 일이 끝나면 두 발로 만세하고, 오래 일한 앱을 떠날 때는 한 발을 흔들어 인사해요.";
+"guide.changed.video.title" = "영상을 볼 때는 비켜 드려요";
+"guide.changed.video.body" = "Windows에서 ‘화면 인식’을 켜 두면 영상이 나오는 자리에서 비켜요. 전체 화면으로 볼 때는 화면 밖으로 나가 한 번 빼꼼 보고 숨어 있다가, 영상이 끝나면 돌아와요.";
