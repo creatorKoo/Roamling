@@ -40,7 +40,8 @@ use persistence::{
 use roamling_agent::{installer, Agent, Receiver};
 use roamling_core::{
     look_frame_index, AnimationResolver, BehaviorState, DisplaySnapshot, FocusActivity,
-    InteractionOutput, PetAnimationPlayer, PetRuntime, TickInput, WorldPoint, WorldSize,
+    InteractionOutput, PetAnimationPlayer, PetCapability, PetRuntime, ScreenSide, TickInput,
+    WorldPoint, WorldSize,
 };
 use roamling_pet::{package, PetAsset};
 use settings::Settings;
@@ -67,6 +68,11 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const BASE_WIDTH: f64 = 96.0;
 const BASE_HEIGHT: f64 = 104.0;
 const FOCUS_SAMPLE_INTERVAL: f64 = 0.5;
+/// How often to ask Windows whether something is playing. Asking does not look
+/// at the screen; what it saves is waiting for the next look that does.
+const PLAYBACK_SAMPLE_INTERVAL: f64 = 1.0;
+/// How often to come back while a look at the screen is under way.
+const LOOKING_TICK_MS: u32 = 30;
 /// The packaging check's "you have seen enough" timer. Not 1: that one is the
 /// tick, and re-arming it here would change the frame rate instead.
 const SMOKE_TIMER: usize = 2;
@@ -156,6 +162,8 @@ struct App {
     deferred: Vec<(f64, roamling_core::CompanionEvent)>,
     /// When the last luminance readback happened, for the interval the core asks for.
     luminance_at: f64,
+    is_look_pending: bool,
+    playback_sampled_at: f64,
     settings: Settings,
     /// Last reported state, so the log says what changed rather than repeating.
     last_state: BehaviorState,
@@ -407,6 +415,8 @@ fn main() -> Result<()> {
             checking: false,
             staged: None,
             luminance_at: f64::NEG_INFINITY,
+            is_look_pending: false,
+            playback_sampled_at: f64::NEG_INFINITY,
             settings: stored,
             last_state: BehaviorState::Idle,
         })
@@ -630,7 +640,7 @@ fn restart_into_update(hwnd: HWND, app: &mut App) -> bool {
         return false;
     }
     // Where the pet stands now, so the new copy comes back there.
-    remember(&mut app.settings, app.pet.position());
+    remember(&mut app.settings, app.pet.resting_place());
     if let Err(error) = update::relaunch() {
         // In place, and nothing started it. A pet that stays beats one that
         // vanishes; the next launch is the new version.
@@ -744,6 +754,11 @@ fn tick(hwnd: HWND, app: &mut App) {
             luminance_requests.extend(app.pet.declare_state(declaration, now));
         }
         refresh_luminance(app, &luminance_requests, now);
+    }
+
+    if app.visual && now - app.playback_sampled_at >= PLAYBACK_SAMPLE_INTERVAL {
+        app.playback_sampled_at = now;
+        note_playback(app);
     }
 
     // Whatever the endpoints took while the loop was elsewhere. Draining here
@@ -884,7 +899,8 @@ fn tick(hwnd: HWND, app: &mut App) {
     // mochi-v3 has nine -- its `gaze` track does the watching instead.
     let look = output
         .look_direction_degrees
-        .and_then(|degrees| look_frame_index(degrees, app.asset.columns, app.asset.rows));
+        .and_then(|degrees| look_frame_index(degrees, app.asset.columns, app.asset.rows))
+        .or_else(|| peeking_frame(&app.resolver, output.peeking_from?));
     app.player.set_look_frame(look);
 
     refresh_luminance(app, &output.luminance_requests, now);
@@ -898,11 +914,29 @@ fn tick(hwnd: HWND, app: &mut App) {
 
     // Let the tick fall back when the pet is resting. This is most of what the
     // app costs when nothing is happening -- see docs/battery.md.
-    let wanted = (app.pet.preferred_tick_interval(now) * 1000.0).round() as u32;
+    // A look that has begun is finished first: what is moving shows only in
+    // short moments, and a resting pet's ticks are half a second apart.
+    let mut wanted = (app.pet.preferred_tick_interval(now) * 1000.0).round() as u32;
+    if app.is_look_pending {
+        wanted = wanted.min(LOOKING_TICK_MS);
+    }
     if wanted != app.tick_ms && wanted > 0 {
         app.tick_ms = wanted;
         unsafe { SetTimer(hwnd, 1, wanted, None) };
     }
+}
+
+/// Tells the core what can be told without looking at the screen.
+fn note_playback(app: &mut App) {
+    let position = app.pet.position();
+    let is_playing = platform::keeps_display_on();
+    let is_full_screen = (is_playing || app.pet.is_away())
+        && app
+            .displays
+            .iter()
+            .min_by(|a, b| a.frame.distance(position).total_cmp(&b.frame.distance(position)))
+            .is_some_and(platform::has_full_screen_window);
+    app.pet.note_playback(is_playing, is_full_screen);
 }
 
 /// Service whatever the core asked to look at, if the user allowed it and the
@@ -911,6 +945,7 @@ fn tick(hwnd: HWND, app: &mut App) {
 /// macOS one capture costs 62 ms and the period is the latency. See
 /// `docs/battery.md`: this is the most expensive thing the app does.
 fn refresh_luminance(app: &mut App, requests: &[roamling_core::LuminanceRequest], now: f64) {
+    app.is_look_pending = false;
     if !app.visual || !capture::screen_is_readable() {
         return;
     }
@@ -931,6 +966,7 @@ fn refresh_luminance(app: &mut App, requests: &[roamling_core::LuminanceRequest]
     };
     let capture = app.capturer.luminance(&display);
     // The interval counts from a look, not from having asked for one.
+    app.is_look_pending = capture.pending;
     if capture.pending {
         return;
     }
@@ -968,7 +1004,7 @@ fn refresh_luminance(app: &mut App, requests: &[roamling_core::LuminanceRequest]
     // and a duplication error took that path too, so a moment's trouble with
     // the GPU used to cost the pet everything it knew about the screen.
     if let Some(field) = capture.field {
-        app.pet.set_luminance(Some(field));
+        app.pet.see_screen(field, &capture.motion, now);
     }
 }
 
@@ -1112,20 +1148,28 @@ fn test_reaction(app: &mut App, agent: Agent, now: f64) {
 /// The display half is what keeps the pet the same physical size across a
 /// mixed-DPI seam; the user half is the Size menu.
 fn render_scale(app: &App, position: WorldPoint) -> f64 {
-    scale_under(app, position) * app.scale
+    scale_under(&app.displays, position) * app.scale
 }
 
 /// The scale of whichever display the pet is standing on, so it stays the same
-/// physical size as it crosses a mixed-DPI seam.
-fn scale_under(app: &App, position: WorldPoint) -> f64 {
-    let mut fallback = 1.0;
-    for display in &app.displays {
-        if display.frame.contains(position) {
-            return display.scale;
-        }
-        fallback = display.scale;
-    }
-    fallback
+/// physical size as it crosses a mixed-DPI seam. Off the screen it is still the
+/// size it was on the display it just left.
+fn scale_under(displays: &[DisplaySnapshot], position: WorldPoint) -> f64 {
+    let away = |display: &DisplaySnapshot| display.frame.distance(position);
+    displays
+        .iter()
+        .min_by(|a, b| away(a).total_cmp(&away(b)))
+        .map_or(1.0, |display| display.scale)
+}
+
+/// Standing still, turned to the screen from the edge it is looking in at: the
+/// last frame of the walk away from there.
+fn peeking_frame(resolver: &AnimationResolver, side: ScreenSide) -> Option<usize> {
+    let facing = match side {
+        ScreenSide::Left => PetCapability::MoveRight,
+        ScreenSide::Right => PetCapability::MoveLeft,
+    };
+    resolver.resolve(facing)?.frames.last().map(|frame| frame.index)
 }
 
 fn draw(hwnd: HWND, app: &mut App, position: WorldPoint, scale: f64) {
@@ -1381,6 +1425,7 @@ unsafe fn perform(hwnd: HWND, chosen: usize, app: &mut App, now: f64) {
                 // that reads it, the moment consent ends.
                 app.capturer.release();
                 app.pet.set_luminance(None);
+                app.pet.note_playback(false, false);
             }
         }
         tray::CMD_CURSOR_AWARE => {
@@ -1705,14 +1750,29 @@ unsafe fn dispatch(hwnd: HWND, msg: u32, wp: WPARAM, app: &mut App) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{desktop_changed, hold_durations, make_work_app_items};
+    use super::{desktop_changed, hold_durations, make_work_app_items, peeking_frame, scale_under};
     use roamling_core::animation::standard_tracks;
-    use roamling_core::{AnimationResolver, DisplaySnapshot, WorldRect};
+    use roamling_core::{AnimationResolver, DisplaySnapshot, ScreenSide, WorldPoint, WorldRect};
     use std::collections::HashMap;
 
     fn display(id: &str, x: f64, scale: f64) -> DisplaySnapshot {
         let frame = WorldRect::new(x, 0.0, 1280.0, 800.0);
         DisplaySnapshot { id: id.into(), name: id.into(), frame, visible_frame: frame, scale }
+    }
+
+    #[test]
+    fn off_the_screen_it_is_the_size_it_was_on_the_nearest_display() {
+        let displays = [display("a", 0.0, 1.5), display("b", 1280.0, 1.0)];
+        let at = |x: f64| scale_under(&displays, WorldPoint::new(x, 400.0));
+        assert_eq!((at(100.0), at(2_000.0)), (1.5, 1.0));
+        assert_eq!((at(-60.0), at(2_620.0)), (1.5, 1.0));
+    }
+
+    #[test]
+    fn it_looks_in_standing_and_turned_to_the_screen() {
+        let resolver = AnimationResolver::new(standard_tracks(8), Default::default());
+        assert_eq!(peeking_frame(&resolver, ScreenSide::Left), Some(15));
+        assert_eq!(peeking_frame(&resolver, ScreenSide::Right), Some(23));
     }
 
     #[test]

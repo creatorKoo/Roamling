@@ -156,7 +156,7 @@ macOS도 같은 이유로 `CGEventSource.secondsSinceLastEventType(_:eventType:)
 새 프로세스  옛 pid가 끝날 때까지(최대 10초) 기다린 뒤에 시작한다
 ```
 
-- **한가함**은 코어가 답한다 — 숨겨져 있지 않고, agent도 일하는 앱도 자리를 잡고 있지 않고
+- **한가함**은 코어가 답한다 — 숨겨져 있지 않고, 영상을 피해 화면 밖에 나가 있지 않고, agent도 일하는 앱도 자리를 잡고 있지 않고
   (`active_source_id`가 없음), 서 있고(`Idle`), 손이 다가오는 중이 아닐 때. 숨긴 펫을 다시 켜면
   숨김이 풀린다(`docs/hiding.md` — 숨김은 저장하지 않는다). 일하는 옆에서 사라지면 성가시다.
 - **준비만 된 채로 사용자가 끄면 교체만 하고 끈다.** 다음 실행이 새 버전이다.
@@ -165,7 +165,7 @@ macOS도 같은 이유로 `CGEventSource.secondsSinceLastEventType(_:eventType:)
   `open`이 새로 띄우지 않고 떠 있는 것을 앞으로 가져온다 — 그래서 새 인스턴스를 명시해서 열고,
   두 벌이 같이 도는 시간은 새 쪽이 기다려서 없앤다.
 - **위치는 이어진다.** macOS는 종료 때 `RoamlingRuntime.stop()`이 저장하고, Windows는 재실행 직전에
-  `remember`로 적는다.
+  `remember`로 적는다. 화면 밖에 나가 있었으면 나가기 전 자리를 적는다(`PetRuntime::resting_place`).
 
 **macOS에서 교체만 하면 안 된다.** 프로세스는 inode를 들고 있어서 번들이 바뀌어도 계속 돌지만,
 **그 순간부터 ScreenCaptureKit이 그 프로세스에 화면 목록을 주지 않는다** — 펫이 다시 켜질

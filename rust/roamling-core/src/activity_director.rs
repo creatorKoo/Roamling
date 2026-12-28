@@ -184,6 +184,13 @@ impl ActivityDirector {
         self.active_reaction
     }
 
+    /// An agent has asked the user something and is stopped until it is
+    /// answered. A desk that went quiet wears the same tilt and is not this.
+    pub fn is_agent_waiting(&self) -> bool {
+        self.active_source_type == Some(ActivitySourceType::Agent)
+            && self.active_reaction == Some(CompanionReaction::Paw)
+    }
+
     /// Declares what a state-shaped source is doing now. Repeated declarations
     /// refresh the source without replaying its transition reaction.
     pub fn declare_state(

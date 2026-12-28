@@ -141,6 +141,7 @@ fn situation(input: &[f64], scene: &Scene) -> PetSituation {
     PetSituation {
         timestamp: input[0],
         world: scene.world.clone(),
+        video: None,
         position: WorldPoint::new(input[1], input[2]),
         object_size: WorldSize::new(input[3], input[4]),
         pointer_position: (input[5] == 1.0).then(|| WorldPoint::new(input[6], input[7])),

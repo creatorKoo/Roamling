@@ -37,6 +37,12 @@ span이 퇴화해 `None`을 돌려준다(`last_column - first_column < 1`). 다�
 휴식 도착 후와 수면 중 새 필드도 재검사한다. 선택·미관측 후보·수면 보류 규칙은
 `docs/placement.md` 3.2.3과 `docs/behavior-flow.md` 3.1이 정본이다.
 
+**보호된 영상은 캡처에 완전한 검정으로 나오고, 검정은 이 격자에서 가장 빈 곳이다** (R35). 유튜브의 밋밋한 장면도 빈 곳으로 보인다
+(R36). Windows 셸은 영상이 도는 듯할 때 격자와 함께 "짧은 순간마다 그려진 네모"를 넘기고(`capture.rs` `Capture::motion` →
+`PetRuntime::see_screen`), 코어가 쉬지 않고 그려지는 칸을 영상으로 기억해 내용으로 바꾼 격자를 쓴다(`video.rs` `VideoMemory::marked`).
+펫의 창은 캡처에는 안 나오지만 **그려진 네모에는 나온다.** 그래서 코어가 제 몸이 있는 칸을 뺀다(`without_the_pet`).
+네모를 모르는 셸은 지금처럼 `set_luminance`로 격자만 넘긴다. 기준은 `docs/protected-video.md`.
+
 이 격자는 OCR이 아니다. 사진·아이콘도 내용으로 잡히며 축소 과정에서 작은 글씨를 놓칠 수 있다.
 후보 중 더 멀리 떨어진 곳을 찾는 구현이며, 화면 전체에서 수학적인 최장 거리를 보장하지 않는다.
 

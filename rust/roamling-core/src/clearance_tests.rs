@@ -91,10 +91,54 @@ fn clearance_distinguishes_the_old_top_tier_and_does_not_reward_unseen_space() {
     );
 }
 
+/// "Nowhere" sends the pet off the screen, so it is checked against trying
+/// every place there is.
+#[test]
+fn rooms_agree_with_trying_every_place() {
+    let within = WorldRect::new(330.0, 210.0, 340.0, 290.0);
+    let mut state = 11u64;
+    let mut draw = |below: u64| {
+        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) % below
+    };
+    let (mut with_room, mut without) = (0, 0);
+    for _ in 0..24 {
+        let blocks: Vec<(usize, usize, usize, usize)> = (0..9)
+            .map(|_| {
+                let (left, top) = (15 + draw(20) as usize, 9 + draw(17) as usize);
+                (left, top, left + 1 + draw(4) as usize, top + 1 + draw(4) as usize)
+            })
+            .collect();
+        let field = field(|col, row| {
+            blocks.iter().any(|(left, top, right, bottom)| {
+                (*left..*right).contains(&col) && (*top..*bottom).contains(&row)
+            })
+        });
+        let map = ClearanceMap::new(&field);
+        let fits = (0..=((within.size.width - SIZE.width) / 2.0) as usize).any(|x| {
+            (0..=((within.size.height - SIZE.height) / 6.0) as usize).any(|y| {
+                let point = WorldPoint::new(
+                    within.min_x() + SIZE.width / 2.0 + x as f64 * 2.0,
+                    within.min_y() + SIZE.height / 2.0 + y as f64 * 6.0,
+                );
+                map.distance(point, SIZE).is_some_and(|distance| distance >= 0.0)
+            })
+        });
+        let rooms: Vec<WorldPoint> = map.rooms(within, SIZE).collect();
+        assert_eq!(!rooms.is_empty(), fits, "{blocks:?}");
+        assert!(rooms.iter().all(|room| {
+            map.distance(*room, SIZE).is_some_and(|distance| distance >= 0.0)
+        }));
+        if fits { with_room += 1 } else { without += 1 }
+    }
+    assert!(with_room > 4 && without > 4, "{with_room} with room, {without} without");
+}
+
 fn situation(world: DesktopWorldSnapshot, position: WorldPoint) -> PetSituation {
     PetSituation {
         timestamp: 100.0,
         world,
+        video: None,
         position,
         object_size: SIZE,
         pointer_position: None,

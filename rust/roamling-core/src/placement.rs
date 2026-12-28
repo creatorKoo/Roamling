@@ -17,7 +17,8 @@ use crate::geometry::{clamped, swift_max, swift_min, WorldPoint, WorldRect, Worl
 use crate::interest::{BasicInterestPositionPlanner, InterestDestination, SeatEvaluation};
 use crate::safe_zone::BasicSafeZonePlanner;
 use crate::topology::DisplayTopology;
-use crate::world::{DesktopWorldSnapshot, LocationHint};
+use crate::video::VideoArea;
+use crate::world::{first_minimum, DesktopWorldSnapshot, LocationHint};
 
 /// Why the director is sending the pet somewhere.
 ///
@@ -140,6 +141,9 @@ pub struct PetSituation {
     pub timestamp: f64,
     /// Displays, plus focus and luminance when the user granted them.
     pub world: DesktopWorldSnapshot,
+    /// Where a video is playing, if one is. The luminance says content there
+    /// too; this is what tells the video from the rest of the content.
+    pub video: Option<std::sync::Arc<VideoArea>>,
     pub position: WorldPoint,
     pub object_size: WorldSize,
     pub pointer_position: Option<WorldPoint>,
@@ -276,6 +280,9 @@ struct Travel {
     source_id: String,
     started_at: f64,
     saw_capture: bool,
+    /// The way off a video. It is walked to its end: from the middle of the
+    /// video every other seat looks like a better reason to turn round.
+    leaves_video: bool,
 }
 
 /// Which set of seat rules a director follows. There is no default: a
@@ -313,6 +320,11 @@ pub struct PlacementDirector {
     /// until the capture changes. A sleeping pet asks every tick, and macOS
     /// hands the same field over every tick.
     rest_check: Option<(WorldPoint, WorldSize, bool)>,
+    /// Where a pet on a video stood when there was nowhere better, kept until
+    /// the next look at the screen. It would ask that every tick too.
+    best_on_video: Option<(std::sync::Arc<VideoArea>, WorldPoint)>,
+    /// When a video last left a stroll nowhere to go.
+    stroll_refused_at: f64,
 }
 
 /// How long the pet looks at a cursor that just sits there before a stroll is
@@ -326,6 +338,15 @@ const GLANCE_PATIENCE: f64 = 7.0;
 /// the same margin again beyond it.
 const BORED_DISTANCE_SCALE: f64 = 2.0;
 
+/// What getting off a video onto something else than clear desktop costs, as
+/// the further walk it is worth to a clear spot: about two seconds.
+const ON_CONTENT_DISTANCE: f64 = 240.0;
+
+/// A stroll that found nothing clear is asked for again on the next tick, with
+/// fresh draws. Beside a video that can last as long as the video does, so
+/// there it is asked again this much later.
+const STROLL_RETRY: f64 = 2.0;
+
 impl PlacementDirector {
     pub fn new(policy: PlacementPolicy, configuration: PlacementConfiguration) -> Self {
         Self {
@@ -338,6 +359,8 @@ impl PlacementDirector {
             carried: PlacementIntent::Hold,
             watching_since: Option::None,
             rest_walk: Option::None,
+            best_on_video: Option::None,
+            stroll_refused_at: f64::NEG_INFINITY,
             rest_check: Option::None,
         }
     }
@@ -355,7 +378,7 @@ impl PlacementDirector {
         if self.keeps_clear() {
             BasicInterestPositionPlanner::clear_destination(hint, &situation.world, situation.position,
                 situation.pointer_position, situation.pointer_clearance, situation.object_size,
-                &|seat| walk_passes_pointer(seat, situation))
+                &|seat| walk_passes_pointer(seat, situation) && !walk_crosses_video(seat, situation))
         } else {
             BasicInterestPositionPlanner::destination(hint, &situation.world, situation.position,
                 situation.pointer_position, situation.pointer_clearance, situation.object_size)
@@ -446,6 +469,17 @@ impl PlacementDirector {
         self.carried = PlacementIntent::Hold;
     }
 
+    /// Gives up the seat and whatever was in progress. The pet is leaving the
+    /// screen, and where it stands is decided from the start when it is back.
+    pub fn let_go(&mut self) {
+        self.seat = Option::None;
+        self.travel = Option::None;
+        self.parked_since = Option::None;
+        self.watching_since = Option::None;
+        self.rest_walk = Option::None;
+        self.carried = PlacementIntent::Hold;
+    }
+
     /// Lets go of a trip whose seat is not on the desk any more, so the next
     /// `decide` plans again over the displays that are left. The review does
     /// not catch this one: the window's region dates from the same desk as the
@@ -507,6 +541,10 @@ impl PlacementDirector {
                 let saw_capture = travel.saw_capture;
                 return self.settle(source_id.clone(), saw_capture, situation.timestamp);
             }
+        }
+
+        if let Some(intent) = self.keep_off_video(source_id, situation) {
+            return intent;
         }
 
         // Off the beat for the same reason: between two reviews the pet walks
@@ -630,10 +668,109 @@ impl PlacementDirector {
             source_id,
             started_at: situation.timestamp,
             saw_capture: situation.world.luminance.is_some(),
+            leaves_video: false,
         });
         self.seat = Option::None;
         self.carried = PlacementIntent::Travel(destination, reason);
         self.carried.clone()
+    }
+
+    /// Beside an agent: a pet on a video gets off it before anything else is
+    /// weighed, and one that is off it does not set out across it. No seat by
+    /// the window is worth either. `docs/protected-video.md` 3.4.
+    fn keep_off_video(&mut self, source_id: &str, situation: &PetSituation) -> Option<PlacementIntent> {
+        if !is_on_video(situation) {
+            let travel = self.travel.as_ref()?;
+            if !walk_crosses_video(travel.destination.point, situation) {
+                return Option::None;
+            }
+            // It started before the video did. Here is as good as anywhere.
+            let saw_capture = travel.saw_capture;
+            return Some(self.settle(source_id.to_owned(), saw_capture, situation.timestamp));
+        }
+        if self.travel.as_ref().is_some_and(|travel| travel.leaves_video) {
+            return Option::None;
+        }
+        let point = self.way_off_video(situation)?;
+        let display_id = situation
+            .world
+            .display_containing(point)
+            .map_or_else(String::new, |display| display.id.clone());
+        let destination = InterestDestination { point, display_id, score: 0.0 };
+        let reason = PlacementTravelReason::CoveringWork;
+        let intent = self.depart(destination, reason, source_id.to_owned(), situation);
+        if let Some(travel) = &mut self.travel {
+            travel.leaves_video = true;
+        }
+        Some(intent)
+    }
+
+    /// For a pet on a video, the nearest place off it, or else a corner. One
+    /// that is on something else than the video counts as further than it is:
+    /// from there the ordinary rules take the pet on. None for a pet that is
+    /// not on a video, and for one already where it would be sent.
+    fn way_off_video(&mut self, situation: &PetSituation) -> Option<WorldPoint> {
+        let video = situation.video.as_ref()?;
+        let (position, body) = (situation.position, situation.object_size);
+        if !is_on_video(situation) {
+            return Option::None;
+        }
+        if self.best_on_video.as_ref().is_some_and(|(known, at)| {
+            std::sync::Arc::ptr_eq(known, video) && *at == position
+        }) {
+            return Option::None;
+        }
+        let within = situation.world.display_containing(position)?.visible_frame;
+        // A walk is over a little short of its end, and has to be off by then.
+        let slack = self.configuration.arrival_tolerance * 2.0;
+        let roomy = WorldSize::new(body.width + slack, body.height + slack);
+        // The cursor is often where the video is. A place it leaves free comes
+        // first, but it does not get to keep the pet on the picture.
+        let nearest = |places: &[(WorldPoint, f64)]| {
+            let free: Vec<(WorldPoint, f64)> = places
+                .iter()
+                .copied()
+                .filter(|(place, _)| {
+                    walk_passes_pointer(*place, situation)
+                        && situation.pointer_position.map_or(true, |pointer| {
+                            pointer.distance(*place) >= situation.pointer_clearance
+                        })
+                })
+                .collect();
+            first_minimum(if free.is_empty() { places } else { &free }, |(place, further)| {
+                place.distance(position) + further
+            })
+            .map(|(place, _)| *place)
+        };
+        let mut places: Vec<(WorldPoint, f64)> =
+            video.rooms_off(within, roomy).map(|room| (room, ON_CONTENT_DISTANCE)).collect();
+        if let Some(field) = &situation.world.luminance {
+            places.extend(
+                crate::clearance::ClearanceMap::new(field)
+                    .rooms(within, body)
+                    .filter(|room| !video.is_under(*room, roomy))
+                    .map(|room| (room, 0.0)),
+            );
+        }
+        if places.is_empty() {
+            let safe = within.inset_by(body.width / 2.0, body.height / 2.0);
+            let corners = [
+                (WorldPoint::new(safe.min_x(), safe.max_y()), 0.0),
+                (WorldPoint::new(safe.max_x(), safe.max_y()), 0.0),
+                (WorldPoint::new(safe.min_x(), safe.min_y()), 0.0),
+                (WorldPoint::new(safe.max_x(), safe.min_y()), 0.0),
+            ];
+            // In one already, it stays: the cursor does not chase it round.
+            let is_here = |(corner, _): &(WorldPoint, f64)| {
+                corner.distance(position) <= self.configuration.minimum_travel_distance
+            };
+            if corners.iter().any(is_here) {
+                self.best_on_video = Some((video.clone(), position));
+                return Option::None;
+            }
+            return nearest(&corners);
+        }
+        nearest(&places)
     }
 
     /// What to do when a reason to leave found no seat to leave for, which
@@ -766,6 +903,9 @@ impl PlacementDirector {
             crate::clearance::ClearanceMap::new(field).distance(destination.point, situation.object_size)
                 .is_some_and(|distance| distance < 0.0)
         }) { return false; }
+        if walk_crosses_video(destination.point, situation) {
+            return false;
+        }
         if !(situation.position.distance(destination.point)
             > self.configuration.minimum_travel_distance
             && destination.point.distance(judged) > self.configuration.reseat_distance)
@@ -873,12 +1013,21 @@ impl PlacementDirector {
         // picked the same bed again (`docs/requests.md` B10). Strolls and seats
         // have kept clear of the cursor all along; the bed was the one walk
         // that did not.
-        let reachable = |point: WorldPoint| match situation.pointer_position {
-            Some(pointer) if situation.pointer_wake_distance > 0.0 => {
-                walk_keeps_clear(position, point, pointer, situation.pointer_wake_distance)
-            }
-            _ => true,
+        let reachable = |point: WorldPoint| {
+            !walk_crosses_video(point, situation)
+                && match situation.pointer_position {
+                    Some(pointer) if situation.pointer_wake_distance > 0.0 => {
+                        walk_keeps_clear(position, point, pointer, situation.pointer_wake_distance)
+                    }
+                    _ => true,
+                }
         };
+        if situation.is_roaming_enabled {
+            if let Some(point) = self.way_off_video(situation) {
+                self.rest_walk = Some(point);
+                return PlacementIntent::RestAt(point);
+            }
+        }
         let destination = BasicSafeZonePlanner::clear_destination(
             &rest_world,
             position,
@@ -976,6 +1125,13 @@ impl PlacementDirector {
     /// only applied to agent seats left most of the day unruled.
     fn stroll_verdict(&mut self, situation: &PetSituation) -> PlacementIntent {
         self.carried = PlacementIntent::Hold;
+        // Neither the roaming pause nor the dwell is waited for: a paragraph
+        // under the pet can be read round it, and a video cannot.
+        if situation.is_roaming_enabled && !situation.is_walking && !situation.is_resting {
+            if let Some(point) = self.way_off_video(situation) {
+                return PlacementIntent::Escape(point);
+            }
+        }
         let (true, Some(_)) = (situation.is_roaming_enabled, situation.stroll_candidates.first()) else {
             self.parked_since = Option::None;
             return self.carried.clone();
@@ -995,6 +1151,9 @@ impl PlacementDirector {
         // as long as it stayed (`docs/requests.md` B11, `docs/placement.md` 3.8).
         let bored = self.keeps_clear() && self.is_bored(situation);
         if situation.is_stroll_due || bored {
+            if situation.timestamp - self.stroll_refused_at < STROLL_RETRY {
+                return self.carried.clone();
+            }
             let intent = match self.comfortable(situation) {
                 // No capture: the caller's first draw, unjudged, as it always
                 // was -- unless the cursor is in the way of every one of them.
@@ -1006,7 +1165,12 @@ impl PlacementDirector {
                 }
                 Some(ComfortPick::Clear(point)) => PlacementIntent::Stroll(point),
                 Some(ComfortPick::Marginal(point)) => {
-                    if self.keeps_clear() { return self.carried.clone(); }
+                    if self.keeps_clear() {
+                        if situation.video.is_some() {
+                            self.stroll_refused_at = situation.timestamp;
+                        }
+                        return self.carried.clone();
+                    }
                     // Nothing on offer is off content. Walking from a clean
                     // spot onto someone's paragraph is worse than not walking,
                     // so the stroll is declined and asked again next tick with
@@ -1101,6 +1265,7 @@ impl PlacementDirector {
                 // clearest.
                 points.retain(|point| {
                     situation.position.distance(*point) >= self.configuration.minimum_travel_distance
+                        && !walk_crosses_video(*point, situation)
                 });
                 let best = crate::clearance::ClearanceMap::new(field).best(&points, situation.object_size);
                 return best.first().map_or(ComfortPick::Marginal(situation.position), |index| {
@@ -1187,6 +1352,25 @@ impl PlacementDirector {
 /// How far outside the evade distance the way to a seat has to stay. A walk
 /// that grazes the line would cross it as often as not.
 const WALK_PAST_SCALE: f64 = 1.1;
+
+fn is_on_video(situation: &PetSituation) -> bool {
+    situation
+        .video
+        .as_ref()
+        .is_some_and(|video| video.is_under(situation.position, situation.object_size))
+}
+
+/// Whether the walk to `point` goes over a video, or ends on it. The way out
+/// of one is no such walk: `way_off_video` is asked for that.
+fn walk_crosses_video(point: WorldPoint, situation: &PetSituation) -> bool {
+    let Some(video) = &situation.video else { return false };
+    let mut from = situation.position;
+    DisplayTopology::new(situation.world.displays.clone())
+        .route(from, point)
+        .waypoints
+        .into_iter()
+        .any(|next| video.is_crossed(std::mem::replace(&mut from, next), next, situation.object_size))
+}
 
 /// Whether the walk to a seat gets past the cursor without the pet backing off
 /// from it. Follows the route the runtime will take, because a seat on another

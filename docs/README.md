@@ -33,6 +33,7 @@
 | 잠자리·기지개 변경이 녹화 기준의 어디를 바꾸나 | [`runtime-trace-review-r20.md`](runtime-trace-review-r20.md) |
 | 무엇이 실제로 배터리를 먹나 | [`battery.md`](battery.md) |
 | 화면의 글자를 어떻게 보고, 못 보게 되면 어떻게 되나 | [`capture.md`](capture.md) |
+| 넷플릭스·유튜브 영상을 어떻게 알아보고 비키나, 전체 화면이면 왜 화면 밖으로 나가나 — R35 · R36 | [`protected-video.md`](protected-video.md) |
 
 현재 동작·문서 점검과 리팩터링 후보는 [2026-09-18 유지보수 검토](maintenance-review.md)에 있다.
 

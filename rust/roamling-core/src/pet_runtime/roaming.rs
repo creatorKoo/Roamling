@@ -30,7 +30,7 @@ impl PetRuntime {
     /// Walks whatever route roaming already has and paces the next pause.
     /// Choosing where to stroll is the director's job, not this one.
     pub(super) fn update_roaming(&mut self, now: f64, delta_time: f64) {
-        self.movement.set_maximum_speed(self.walking_speed());
+        self.movement.set_maximum_speed(self.pace());
         if !self.is_roaming_enabled {
             self.movement.cancel_route(false);
             self.movement.update_route(delta_time);
@@ -52,7 +52,7 @@ impl PetRuntime {
         self.is_evade_transitioning = false;
         let route =
             DisplayTopology::new(self.displays.clone()).route(self.movement.position(), point);
-        self.movement.set_maximum_speed(self.walking_speed());
+        self.movement.set_maximum_speed(self.pace());
         self.movement.set_route(route.waypoints);
 
         // A destination the pet is already standing on leaves nothing to walk:

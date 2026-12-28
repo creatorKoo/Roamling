@@ -9,18 +9,28 @@
 use roamling_core::{DisplaySnapshot, WorldPoint, WorldRect};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
-use windows::Win32::Foundation::{LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{BOOL, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, MonitorFromPoint, HDC, HMONITOR, MONITORINFOEXW,
     MONITOR_DEFAULTTOPRIMARY,
 };
+use windows::Win32::System::Power::{
+    CallNtPowerInformation, SystemExecutionState, ES_DISPLAY_REQUIRED,
+};
 use windows::Win32::System::SystemInformation::GetTickCount;
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VIRTUAL_KEY, VK_LBUTTON, VK_LCONTROL,
     VK_RBUTTON,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, SM_SWAPBUTTON};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetClassNameW, GetCursorPos, GetLayeredWindowAttributes, GetSystemMetrics,
+    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    IsZoomed, GWL_EXSTYLE, GWL_STYLE, LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_COLORKEY,
+    SM_SWAPBUTTON, WS_CAPTION, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+};
 
 /// The world plane is the Windows virtual screen divided by one scale factor.
 ///
@@ -221,9 +231,196 @@ pub fn user_idle_duration() -> f64 {
     }
 }
 
+/// Whether anything is asking for the display not to go to sleep, which is
+/// what a player does for as long as its video plays and is in sight.
+///
+/// It says that much and no more: not who asks, nor what is playing, and it is
+/// one answer for the whole machine. A call or a presentation asks too.
+pub fn keeps_display_on() -> bool {
+    let mut state = 0u32;
+    let answer = unsafe {
+        CallNtPowerInformation(
+            SystemExecutionState,
+            None,
+            0,
+            Some(&mut state as *mut u32 as *mut std::ffi::c_void),
+            std::mem::size_of::<u32>() as u32,
+        )
+    };
+    answer.is_ok() && state & ES_DISPLAY_REQUIRED.0 != 0
+}
+
+/// Whether one window has the whole of this display, taskbar and all.
+pub fn has_full_screen_window(display: &DisplaySnapshot) -> bool {
+    full_screen_window_besides(display, unsafe { GetCurrentProcessId() })
+}
+
+struct FrontWindow {
+    monitor: RECT,
+    /// The process whose windows do not count: the pet's own.
+    own: u32,
+    is_full_screen: bool,
+}
+
+fn full_screen_window_besides(display: &DisplaySnapshot, own: u32) -> bool {
+    let scale = world_scale();
+    let edge = |value: f64| (value * scale).round() as i32;
+    let mut front = FrontWindow {
+        monitor: RECT {
+            left: edge(display.frame.min_x()),
+            top: edge(display.frame.min_y()),
+            right: edge(display.frame.max_x()),
+            bottom: edge(display.frame.max_y()),
+        },
+        own,
+        is_full_screen: false,
+    };
+    unsafe {
+        // Stopping early is reported as a failure, and is how it always ends.
+        let _ = EnumWindows(Some(front_window), LPARAM(&mut front as *mut FrontWindow as isize));
+    }
+    front.is_full_screen
+}
+
+/// Front to back, until the window in the middle of the display.
+unsafe extern "system" fn front_window(window: HWND, out: LPARAM) -> BOOL {
+    let front = &mut *(out.0 as *mut FrontWindow);
+    let mut process = 0u32;
+    GetWindowThreadProcessId(window, Some(&mut process));
+    // An overlay that lets everything through is drawn over the film too.
+    let passes_through = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32
+        & (WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0)
+        != 0;
+    if process == front.own
+        || passes_through
+        || !IsWindowVisible(window).as_bool()
+        || IsIconic(window).as_bool()
+        || is_cloaked(window)
+        || has_holes(window)
+    {
+        return true.into();
+    }
+    let mut frame = RECT::default();
+    if GetWindowRect(window, &mut frame).is_err() {
+        return true.into();
+    }
+    let x = (front.monitor.left + front.monitor.right) / 2;
+    let y = (front.monitor.top + front.monitor.bottom) / 2;
+    if !(frame.left..frame.right).contains(&x) || !(frame.top..frame.bottom).contains(&y) {
+        return true.into();
+    }
+    let caption = GetWindowLongPtrW(window, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
+    front.is_full_screen = fills(frame, front.monitor, IsZoomed(window).as_bool() && caption)
+        && !is_desktop(window);
+    false.into()
+}
+
+/// A maximised window reaches past every edge but the taskbar's, and past that
+/// one as well when the taskbar hides itself.
+fn fills(window: RECT, monitor: RECT, is_maximised: bool) -> bool {
+    !is_maximised
+        && window.left <= monitor.left
+        && window.top <= monitor.top
+        && window.right >= monitor.right
+        && window.bottom >= monitor.bottom
+}
+
+/// On another virtual desktop, or a store app that is not really open.
+unsafe fn is_cloaked(window: HWND) -> bool {
+    let mut cloaked = 0u32;
+    let answer = DwmGetWindowAttribute(
+        window,
+        DWMWA_CLOAKED,
+        &mut cloaked as *mut u32 as *mut std::ffi::c_void,
+        std::mem::size_of::<u32>() as u32,
+    );
+    answer.is_ok() && cloaked != 0
+}
+
+/// Whether what is behind the window can show through parts of it. LG laptops
+/// keep one of these over the whole work area, in front of everything and with
+/// nothing in it, and it says neither that a film is covered nor that it is one.
+///
+/// Windows does not tell whether anything is drawn at a given point. It does
+/// refuse the attributes of a window that hands over its own alpha, while an
+/// ordinary one that is layered, as the Claude app is, answers that it is opaque.
+unsafe fn has_holes(window: HWND) -> bool {
+    if GetWindowLongPtrW(window, GWL_EXSTYLE) as u32 & WS_EX_LAYERED.0 == 0 {
+        return false;
+    }
+    let mut flags = LAYERED_WINDOW_ATTRIBUTES_FLAGS(0);
+    let answer = GetLayeredWindowAttributes(window, None, None, Some(&mut flags));
+    answer.is_err() || flags.0 & LWA_COLORKEY.0 != 0
+}
+
+/// The wallpaper is a window too, as large as all the displays together.
+unsafe fn is_desktop(window: HWND) -> bool {
+    let mut name = [0u16; 16];
+    let length = GetClassNameW(window, &mut name).max(0) as usize;
+    matches!(String::from_utf16_lossy(&name[..length]).as_str(), "Progman" | "WorkerW")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_screen_window_covers_the_taskbar_and_a_maximised_one_is_not_one() {
+        let monitor = RECT { left: -1_920, top: 0, right: 0, bottom: 1_080 };
+        let window = |by: i32, bottom: i32| RECT {
+            left: -1_920 - by, top: -by, right: by, bottom,
+        };
+        assert!(fills(window(0, 1_080), monitor, false));
+        assert!(!fills(window(8, 1_040), monitor, true));
+        assert!(!fills(window(0, 1_040), monitor, false), "the size of the work area");
+        assert!(!fills(window(8, 1_088), monitor, true), "over a taskbar that hides itself");
+    }
+
+    /// A window over a whole display, all but invisible, for a moment. Ignored
+    /// because it needs a lit, unlocked desktop:
+    /// `cargo test -p roamling-win whole_display -- --ignored`.
+    #[test]
+    #[ignore]
+    fn a_window_over_the_whole_display_is_found_on_that_display_only() {
+        use windows::core::w;
+        use windows::Win32::Foundation::COLORREF;
+        use windows::Win32::UI::HiDpi::{
+            SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        unsafe {
+            let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            let displays = displays();
+            let before: Vec<bool> = displays.iter().map(|one| full_screen_window_besides(one, 0)).collect();
+            let scale = world_scale();
+            let frame = displays[0].frame;
+            let over_it_all = || {
+                CreateWindowExW(
+                    WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED, w!("STATIC"), w!(""), WS_POPUP,
+                    (frame.min_x() * scale).round() as i32, (frame.min_y() * scale).round() as i32,
+                    (frame.size.width * scale).round() as i32, (frame.size.height * scale).round() as i32,
+                    None, None, None, None,
+                )
+                .unwrap()
+            };
+            let window = over_it_all();
+            let _ = SetLayeredWindowAttributes(window, COLORREF(0), 1, LWA_ALPHA);
+            let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+            // In front of it, one with nothing drawn in it: its own alpha.
+            let overlay = over_it_all();
+            let _ = ShowWindow(overlay, SW_SHOWNOACTIVATE);
+            let during: Vec<bool> = displays.iter().map(|one| full_screen_window_besides(one, 0)).collect();
+            let to_the_pet = has_full_screen_window(&displays[0]);
+            let _ = DestroyWindow(window);
+            let overlay_alone = full_screen_window_besides(&displays[0], 0);
+            let _ = DestroyWindow(overlay);
+            println!("before {before:?}  during {during:?}  overlay alone {overlay_alone}");
+            assert!(during[0]);
+            assert_eq!(overlay_alone, before[0], "an overlay is not a film");
+            assert_eq!(during[1..], before[1..]);
+            assert_eq!(to_the_pet, before[0], "its own windows are not anyone's film");
+        }
+    }
 
     /// A plausible factor, and the same one every time it is asked. Everything
     /// the core holds is in units derived from this, so a value that drifted

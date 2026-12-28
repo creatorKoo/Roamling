@@ -226,6 +226,29 @@ Windows는 새 캡처 때만 필드를 넘기지만 macOS는 매 tick 넘긴다.
   `set_celebrate_track`과 `set_greet_track`을 부르고, 목록 끝에 붙은 상태·능력 `greet`를 알아야 한다.
 - 무작위 수를 뽑지 않으므로 녹화 세션의 재현에는 닿지 않는다. 테스트는 `pet_runtime/greeting_tests.rs`, `moments.rs`.
 
+### 3.4 영상이 화면을 다 차지할 때 — 뛰어나가 숨는다 (R35 · R36, 2026-12-26)
+
+**Windows에서, 화면 인식을 켰을 때만이다.** 보호된 영상(넷플릭스 등)이 펫이 설 곳을 하나도 남기지 않거나, 유튜브 같은 보통 영상이 전체
+화면이면 화면 밖으로 나가 있다가, 끝나면 돌아온다. **창으로 보는 영상 위에 서 있으면 배회 중이든 agent 옆이든 가장 가까운 빈자리로 뛰어서
+비키고**, 옆에서 하던 일을 계속한다(걷기의 1.4배, `away.rs` `pace`). 무엇을 영상으로 보는지와 까닭은 `docs/protected-video.md`가 정본이고 여기는 흐름만 적는다.
+
+```text
+(자고 있으면 wake ─▶ stretch 먼저) ─▶ spark 0.84초 ─▶ wander, 걷기의 1.4배 ─▶ 화면 밖 0.8초
+  ─▶ 빼꼼: 0.5초 들어와 2.5초 보고 0.4초에 빠진다 ─▶ 숨음
+숨은 동안 agent의 승인 대기만 다시 빼꼼 (답하거나 5분이 지날 때까지)
+전체 화면을 끄고 2초, 영상이 그냥 없어지면 15초 ─▶ 빼꼼 0.5초 + 1초 ─▶ wander로 뛰어 들어옴 ─▶ idle
+```
+
+- **나가 있는 동안은 `PetRuntime::update_away`(`pet_runtime/away.rs`)가 펫을 갖는다.** `finish_tick`에서 자리 결정·휴식·커서보다
+  먼저 불리고, 참을 돌려주면 그 셋은 그 tick에 돌지 않는다.
+- **agent 이벤트는 듣되 몸짓으로 옮기지 않는다** — `apply_activity`가 이동과 반응을 버린다. `ActivityDirector`의 상태는 평소대로
+  바뀌므로 돌아온 뒤에는 그때 일하는 agent에게 간다. 끝난 일을 늦게 축하하지 않는다.
+- **시작하지 않는 때** — 손에 있거나 손이 다가올 때, 일어나는 중, 착지 중, 완료·실패·인사 몸짓 중에는 그것이 끝난 다음에 나간다.
+  배회가 꺼져 있거나 펫을 숨겨 두었으면 나가지 않는다.
+- **빼꼼의 그림** — 상태는 `idle`이지만 셸은 `TickOutput::peeking_from`을 보고 달리기 줄의 마지막 칸을 멈춰 세운다(왼쪽 가장자리면
+  `moveRight`, 오른쪽이면 `moveLeft`). Petdex 표준 줄이라 모든 펫에 있다.
+- 테스트는 `pet_runtime/away_tests.rs`, `video.rs`.
+
 ## 4. 흐름 B — 커서가 다가올 때
 
 거리 판정은 `PointerInteractionConfiguration` 기본값 기준이다.
@@ -603,6 +626,7 @@ differential 픽스처 10개가 위치로 이름을 부른다.
 | `work` | **최대 5분** | 다음 이벤트·커서·배회·휴식. 5분 동안 소식이 없으면 놓는다 | 상태 타이머는 없음 — 위와 같은 `expire_silent` |
 | `lookAtPointer` | 커서가 170px 안에 있는 동안 — 배회가 켜져 있으면 7초 남짓까지 | 커서 이탈, 또는 7초 넘긴 응시 뒤 떠남 | `handlePointer` · `PlacementDirector::stroll_verdict` |
 | `caught` / `dragged` | 마우스를 놓을 때까지 | mouseUp | `petOverlayMouseUp` |
+| 화면 밖에 숨음 (3.4) | 영상이 도는 동안. 멈춘 영상은 **10분** | 전체 화면을 끄고 **2초** · 영상이 그냥 없어지고 **15초** · agent의 승인 대기(빼꼼만) · 잡기 | `pet_runtime/away.rs` · `video.rs` `FORGET_AFTER` |
 | 휴식 진입 조건 | 사용자 입력 **75초** 무발생 | — | `RestConfiguration.idleBeforeRest` |
 | 지정 앱 타이핑 유지 | 마지막 키 입력 후 **10초** | 키가 멈춤 → 갸웃 | `focus_activity.rs` `TYPING_WINDOW` |
 | 지정 앱 갸웃 | **10초** (사용자 결정 2026-09-12) | 키 입력 → 타이핑, 아니면 자리 해제 | `focus_activity.rs` `WAITING_BEFORE_RELEASE` |

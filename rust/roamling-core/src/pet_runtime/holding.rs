@@ -32,6 +32,7 @@ impl PetRuntime {
 
     fn begin_catch(&mut self, pointer: WorldPoint, now: f64) -> InteractionOutput {
         self.crossing_clear = None;
+        self.is_in_hand();
         self.drag_offset = self.movement.position().vector_from(pointer);
         self.click_reaction_until = 0.0;
         self.is_click_reaction_pending = false;
@@ -113,6 +114,7 @@ impl PetRuntime {
         // a second number that has to be kept in step with it.
         self.landing_until = now + crate::behavior::timing::DROPPED;
         self.next_wander_at = now + 1.4;
+        self.was_put_down(now);
         self.persist_position = true;
     }
 }

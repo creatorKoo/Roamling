@@ -14,7 +14,9 @@
 //! that made the original plan wrong.
 
 use crate::duplication::{Duplication, Look};
-use roamling_core::{DisplaySnapshot, LuminanceField};
+use crate::platform;
+use roamling_core::{DisplaySnapshot, LuminanceField, ScreenMotion, WorldRect};
+use windows::Win32::Foundation::RECT;
 use windows::Win32::System::StationsAndDesktops::{
     CloseDesktop, OpenInputDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_READOBJECTS,
 };
@@ -25,6 +27,9 @@ const COLUMNS: usize = 64;
 
 pub struct Capture {
     pub field: Option<LuminanceField>,
+    /// What was moving, in world units. Goes to the core with `field`, which
+    /// decides what it means.
+    pub motion: ScreenMotion,
     pub read_ms: f64,
     pub shrink_ms: f64,
     /// The screen had not been drawn to since the last look, so the previous
@@ -46,6 +51,7 @@ impl Capturer {
     pub fn luminance(&mut self, display: &DisplaySnapshot) -> Capture {
         let mut result = Capture {
             field: None,
+            motion: ScreenMotion::default(),
             read_ms: 0.0,
             shrink_ms: 0.0,
             unchanged: false,
@@ -66,10 +72,13 @@ impl Capturer {
             .round() as usize)
             .max(2);
         let mut samples: Option<Vec<f64>> = None;
+        let mut moments = Vec::new();
         let mut shrink_ms = 0.0;
 
         let at = std::time::Instant::now();
-        let outcome = duplication.next_frame(|pixels, frame| {
+        // Nothing plays without keeping the display on, and watching for what
+        // moves takes a few frames more than looking does.
+        let outcome = duplication.next_frame(platform::keeps_display_on(), |pixels, frame| {
             let started = std::time::Instant::now();
             samples = Some(average(
                 pixels,
@@ -78,6 +87,9 @@ impl Capturer {
                 frame.stride,
                 rows,
             ));
+            let in_world =
+                |rect: &RECT| on_display(rect, frame.width, frame.height, display.frame);
+            moments = frame.moments.iter().map(|moment| moment.iter().map(in_world).collect()).collect();
             shrink_ms = started.elapsed().as_secs_f64() * 1000.0;
         });
         result.read_ms = (at.elapsed().as_secs_f64() * 1000.0 - shrink_ms).max(0.0);
@@ -85,6 +97,10 @@ impl Capturer {
 
         match outcome {
             Ok(Look::Read) => {
+                result.motion = ScreenMotion {
+                    moments,
+                    is_full_screen: platform::has_full_screen_window(display),
+                };
                 result.field = samples.map(|samples| LuminanceField {
                     bounds: display.frame,
                     columns: COLUMNS,
@@ -102,6 +118,18 @@ impl Capturer {
         }
         result
     }
+}
+
+/// A rectangle of the frame's pixels, where the display is in the world.
+fn on_display(rect: &RECT, width: usize, height: usize, display: WorldRect) -> WorldRect {
+    let across = display.size.width / width.max(1) as f64;
+    let down = display.size.height / height.max(1) as f64;
+    WorldRect::new(
+        display.min_x() + rect.left as f64 * across,
+        display.min_y() + rect.top as f64 * down,
+        (rect.right - rect.left) as f64 * across,
+        (rect.bottom - rect.top) as f64 * down,
+    )
 }
 
 /// Box-average the frame down to the sample grid.
@@ -297,6 +325,163 @@ mod tests {
             "written and bare paper differ by only {}",
             bare - inked
         );
+    }
+
+    #[test]
+    fn a_redrawn_rectangle_lands_where_its_display_is() {
+        let display = WorldRect::new(-1_280.0, 100.0, 1_280.0, 720.0);
+        let rect = RECT { left: 480, top: 270, right: 960, bottom: 540 };
+        assert_eq!(
+            on_display(&rect, 1_920, 1_080, display),
+            WorldRect::new(-960.0, 280.0, 320.0, 180.0),
+        );
+    }
+
+    /// A window that keeps being drawn, with and without the flag Chrome gives a
+    /// protected video, and a pet that is not drawn standing in the middle of
+    /// it: the whole path, from the screen to where the pet goes. Ignored
+    /// because it needs a lit, unlocked desktop and shows on it:
+    /// `cargo test -p roamling-win leaves_a_video -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn a_pet_leaves_a_video_of_either_kind_and_nothing_else() {
+        use crate::platform;
+        use roamling_core::{PetRuntime, RuntimeTuning, TickInput, WorldPoint, WorldSize};
+        use std::time::{Duration, Instant};
+        use windows::core::{w, Interface};
+        use windows::Win32::Graphics::Direct3D11::*;
+        use windows::Win32::Graphics::Dxgi::{Common::*, *};
+        use windows::Win32::System::Power::*;
+        use windows::Win32::UI::HiDpi::*;
+        use windows::Win32::UI::WindowsAndMessaging::*;
+
+        const AT: (i32, i32) = (60, 60);
+        const SIZE: (i32, i32) = (640, 360);
+
+        let run = |flags: DXGI_SWAP_CHAIN_FLAG, is_playing: bool| unsafe {
+            // What a player asks for, and the end of this process takes back.
+            let kept_on = if is_playing { ES_DISPLAY_REQUIRED } else { EXECUTION_STATE(0) };
+            SetThreadExecutionState(ES_CONTINUOUS | kept_on);
+            let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            let window = CreateWindowExW(
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                w!("STATIC"), w!(""), WS_POPUP, AT.0, AT.1, SIZE.0, SIZE.1, None, None, None, None,
+            )
+            .unwrap();
+            let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+            let (mut device, mut context) = (None, None);
+            D3D11CreateDevice(
+                None, windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE, None,
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION,
+                Some(&mut device), None, Some(&mut context),
+            )
+            .unwrap();
+            let (device, context): (ID3D11Device, ID3D11DeviceContext) =
+                (device.unwrap(), context.unwrap());
+            let factory: IDXGIFactory2 =
+                device.cast::<IDXGIDevice>().unwrap().GetAdapter().unwrap().GetParent().unwrap();
+            let chain = factory
+                .CreateSwapChainForHwnd(
+                    &device, window,
+                    &DXGI_SWAP_CHAIN_DESC1 {
+                        Width: SIZE.0 as u32,
+                        Height: SIZE.1 as u32,
+                        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                        BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                        BufferCount: 2,
+                        SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                        Flags: flags.0 as u32,
+                        ..Default::default()
+                    },
+                    None, None,
+                )
+                .unwrap();
+
+            let displays = platform::displays();
+            let scale = platform::world_scale();
+            let centre = WorldPoint::new(
+                (AT.0 + SIZE.0 / 2) as f64 / scale, (AT.1 + SIZE.1 / 2) as f64 / scale,
+            );
+            let display =
+                displays.iter().find(|display| display.frame.contains(centre)).unwrap().clone();
+            let mut pet = PetRuntime::new(centre, RuntimeTuning::default(), 7);
+            pet.set_displays(displays);
+            pet.set_object_size(WorldSize::new(96.0, 104.0));
+            pet.set_next_wander_at(f64::INFINITY);
+
+            let mut capturer = Capturer::default();
+            let started = Instant::now();
+            let mut looked_at = f64::NEG_INFINITY;
+            let mut left_at = None;
+            let mut looks = 0;
+            let mut frame = 0u32;
+            let mut message = MSG::default();
+            while started.elapsed() < Duration::from_secs(20) && left_at.is_none() {
+                while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&message);
+                }
+                // A picture, a little different every time.
+                let mut target = None;
+                let buffer: ID3D11Texture2D = chain.GetBuffer(0).unwrap();
+                device.CreateRenderTargetView(&buffer, None, Some(&mut target)).unwrap();
+                let shade = 0.3 + (frame % 60) as f32 * 0.004;
+                context.ClearRenderTargetView(&target.unwrap(), &[shade, 0.4, 0.5, 1.0]);
+                let _ = chain.Present(0, DXGI_PRESENT(0));
+                frame += 1;
+
+                let now = started.elapsed().as_secs_f64();
+                pet.begin_tick(now);
+                let out = pet.finish_tick(&TickInput {
+                    now, pointer: WorldPoint::new(-9_000.0, -9_000.0), primary_button_down: false,
+                    user_idle_duration: 5.0, capture_authorized: true, focus_authorized: false,
+                    did_query_focus: false, queried_focus: None, pointer_is_over_pet: false,
+                    affection_held: false,
+                });
+                if out.position.distance(centre) > 150.0 {
+                    left_at = Some(now);
+                }
+                let is_due = out
+                    .luminance_requests
+                    .first()
+                    .is_some_and(|request| now - looked_at >= request.interval);
+                if is_due {
+                    let look = capturer.luminance(&display);
+                    if !look.pending {
+                        looked_at = now;
+                    }
+                    if let Some(field) = look.field {
+                        looks += 1;
+                        let largest = |rects: &Vec<WorldRect>| {
+                            rects.iter().map(|one| one.size.width * one.size.height).fold(0.0, f64::max)
+                                / (display.frame.size.width * display.frame.size.height)
+                        };
+                        let under = field.samples[((centre.y - display.frame.min_y())
+                            / field.cell_size().height) as usize * field.columns
+                            + ((centre.x - display.frame.min_x()) / field.cell_size().width) as usize];
+                        println!(
+                            "{now:5.1}s  under the pet {under:.4}  drawn {:.0?}% of the display",
+                            look.motion.moments.iter().map(|one| 100.0 * largest(one)).collect::<Vec<_>>(),
+                        );
+                        pet.see_screen(field, &look.motion, now);
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(16));
+            }
+            let _ = DestroyWindow(window);
+            assert!(looks > 0, "nothing to look at: is the display on?");
+            left_at
+        };
+
+        let protected = run(DXGI_SWAP_CHAIN_FLAG_DISPLAY_ONLY, true);
+        println!("left the protected one after {protected:?}");
+        let ordinary = run(DXGI_SWAP_CHAIN_FLAG(0), true);
+        println!("left the ordinary one after {ordinary:?}");
+        let animation = run(DXGI_SWAP_CHAIN_FLAG(0), false);
+        println!("left the animation after {animation:?}");
+        assert!(protected.is_some_and(|at| at < 18.0));
+        assert!(ordinary.is_some_and(|at| at < 18.0));
+        assert_eq!(animation, None, "nobody is watching that");
     }
 
     /// The instrument that found the black-frame bug, so it gets its own guard:

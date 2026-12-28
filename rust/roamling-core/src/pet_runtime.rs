@@ -17,6 +17,7 @@
 //! and whether to ask for a screen capture -- so the tick is two calls with the
 //! platform's answer in between.
 
+mod away;
 mod evade;
 mod greeting;
 mod holding;
@@ -26,6 +27,8 @@ mod roaming;
 
 #[cfg(test)]
 mod avoidance_off_tests;
+#[cfg(test)]
+mod away_tests;
 #[cfg(test)]
 mod greeting_tests;
 #[cfg(test)]
@@ -47,6 +50,8 @@ mod unplugged_tests;
 #[cfg(test)]
 mod walk_cut_short_tests;
 
+use away::Playback;
+pub use away::ScreenSide;
 use names::{describe, proximity_name, state_name};
 
 use crate::activity::{CompanionEvent, CompanionReaction};
@@ -66,12 +71,16 @@ use crate::pointer::{PointerDecision, PointerInteractionModel, PointerProximity}
 use crate::source_state::StateDeclaration;
 use crate::topology::DisplayTopology;
 use crate::tuning::RuntimeTuning;
+use crate::video::{ScreenMotion, VideoArea, VideoMemory};
 use crate::world::{DesktopWorldSnapshot, DisplaySnapshot, FocusSnapshot, LocationHint};
 
 /// How long the pet dozes before the capture is asked for again.
 const LUMINANCE_REFRESH_INTERVAL: f64 = 3.0;
 const RESTING_LUMINANCE_REFRESH_INTERVAL: f64 = 6.0;
 const ROAMING_LUMINANCE_REFRESH_INTERVAL: f64 = 6.0;
+/// One look at a screen that may be a video is not enough to act on, and the
+/// next ordinary one is seconds away.
+const SECOND_LOOK_INTERVAL: f64 = 1.0;
 const FOCUS_REFRESH_INTERVAL: f64 = 0.5;
 const WANDER_CANDIDATE_COUNT: usize = 6;
 /// A thoughtful head tilt: the built-in 1.01 s waiting loop takes 2.02 s.
@@ -209,6 +218,10 @@ pub struct TickOutput {
     /// A multiple of the authored cadence, for the animation player.
     pub locomotion_rate: f64,
     pub interaction_enabled: bool,
+    /// The pet is looking in from off the screen, at this edge. Shown as the
+    /// last frame of the walk away from that edge -- standing, turned to the
+    /// screen -- in place of `capability`.
+    pub peeking_from: Option<ScreenSide>,
     pub luminance_requests: Vec<LuminanceRequest>,
     pub diagnostics: Vec<(String, String)>,
     /// The pet came to rest somewhere worth remembering across launches.
@@ -240,7 +253,20 @@ pub struct PetRuntime {
 
     displays: Vec<DisplaySnapshot>,
     world: DesktopWorldSnapshot,
+    /// What the scorers read. Where a video is, it says content.
     luminance: Option<LuminanceField>,
+    video: VideoMemory,
+    /// Where it is, for as long as there is one.
+    video_area: Option<std::sync::Arc<VideoArea>>,
+    /// A clear spot is left on its display, and one that at least is not on it.
+    has_room_beside_video: bool,
+    has_place_off_video: bool,
+    /// The walk under way is the one that takes the pet off it.
+    is_leaving_video: bool,
+    playback: Playback,
+    away: Option<away::Away>,
+    away_after: f64,
+    was_cornered: bool,
     cached_focus: Option<FocusSnapshot>,
     focus_queried_at: f64,
     object_size: WorldSize,
@@ -314,6 +340,15 @@ impl PetRuntime {
             displays: Vec::new(),
             world: DesktopWorldSnapshot::new(Vec::new(), Vec::new()),
             luminance: None,
+            video: VideoMemory::default(),
+            video_area: None,
+            has_room_beside_video: true,
+            has_place_off_video: true,
+            is_leaving_video: false,
+            playback: Playback::default(),
+            away: None,
+            away_after: f64::NEG_INFINITY,
+            was_cornered: false,
             cached_focus: None,
             focus_queried_at: f64::NEG_INFINITY,
             object_size: WorldSize::new(96.0, 104.0),
@@ -354,6 +389,12 @@ impl PetRuntime {
         self.movement.position()
     }
 
+    /// Where a new launch should put the pet: where it stands, or where it
+    /// stood before it went off the screen.
+    pub fn resting_place(&self) -> WorldPoint {
+        self.away.map_or(self.movement.position(), |away| away.home)
+    }
+
     pub fn state(&self) -> BehaviorState {
         self.behavior.state()
     }
@@ -372,11 +413,13 @@ impl PetRuntime {
 
     /// Whether the shell may restart the process now, to put a new version in
     /// place, without the user seeing more than a blink. Not while hidden: a
-    /// fresh launch always shows the pet (`docs/hiding.md`). Not while an agent
+    /// fresh launch always shows the pet (`docs/hiding.md`), and for the same
+    /// reason not while it is keeping off a film. Not while an agent
     /// or a working app holds it, not while it is doing anything but standing,
     /// and not while a hand is on its way. `docs/windows.md` "자동 업데이트".
     pub fn is_quiet_for_restart(&self, now: f64) -> bool {
         !self.is_hidden
+            && self.away.is_none()
             && self.activity.active_source_id().is_none()
             && self.behavior.state() == BehaviorState::Idle
             && now > self.approach_hold_until
@@ -399,6 +442,9 @@ impl PetRuntime {
     pub fn preferred_tick_interval(&self, now: f64) -> f64 {
         if now <= self.approach_hold_until {
             return 1.0 / 60.0;
+        }
+        if let Some(away) = &self.away {
+            return away.tick_interval();
         }
         let interval: f64 = match self.behavior.state() {
             BehaviorState::Wander
@@ -442,6 +488,14 @@ impl PetRuntime {
     /// drops the rest-spot verdict; the same field at the same spot has the
     /// same answer, and a sleeping pet was recomputing it on every tick.
     pub fn set_luminance(&mut self, field: Option<LuminanceField>) {
+        self.video = VideoMemory::default();
+        self.video_area = None;
+        self.has_room_beside_video = true;
+        self.has_place_off_video = true;
+        self.replace_luminance(field);
+    }
+
+    fn replace_luminance(&mut self, field: Option<LuminanceField>) {
         if self.luminance != field {
             self.placement.forget_rest_check();
         }
@@ -533,6 +587,8 @@ impl PetRuntime {
             // unlock wakes it the ordinary way, without a second wave.
             self.morning = None;
             self.luminance_requests.clear();
+        } else {
+            self.show_face();
         }
     }
 
@@ -604,6 +660,11 @@ impl PetRuntime {
         carried_position: WorldPoint,
         now: f64,
     ) -> WorldPoint {
+        if self.stays_away_on(&displays) {
+            self.set_displays(displays);
+            return self.movement.position();
+        }
+        let carried_position = self.away.take().map_or(carried_position, |away| away.home);
         self.set_displays(displays);
         let clamped = self.world.clamp(carried_position, self.object_size);
         self.is_evade_transitioning = false;
@@ -630,6 +691,10 @@ impl PetRuntime {
     /// changed with it.
     pub fn set_scale(&mut self, size: WorldSize) -> WorldPoint {
         self.object_size = size;
+        if self.away.is_some() {
+            // Off the screen on purpose; its next step fits the new size.
+            return self.movement.position();
+        }
         let clamped = self.world.clamp(self.movement.position(), size);
         self.movement.teleport(clamped, false);
         clamped
@@ -647,6 +712,9 @@ impl PetRuntime {
 
         self.behavior.handle(BehaviorInput::Tick, now);
         self.update_morning_greeting(now);
+        if self.video.expire(now) {
+            self.take_video_into_account();
+        }
         let effects = self
             .activity
             .expire_states(self.desk_access(), now);
@@ -668,7 +736,9 @@ impl PetRuntime {
         );
         self.apply_activity(effects, now);
 
-        self.activity.is_watching_window() && now - self.focus_queried_at >= FOCUS_REFRESH_INTERVAL
+        self.activity.is_watching_window()
+            && self.away.is_none()
+            && now - self.focus_queried_at >= FOCUS_REFRESH_INTERVAL
     }
 
     pub fn finish_tick(&mut self, input: &TickInput) -> TickOutput {
@@ -681,6 +751,9 @@ impl PetRuntime {
         if input.user_idle_duration < 0.8
             && self.behavior.state().is_resting()
             && !self.is_morning_asleep()
+            // The mouse is moved all through a film, and there is nothing to
+            // get up for.
+            && !self.was_cornered
         {
             self.cancel_rest_for_activity(now);
         }
@@ -692,6 +765,7 @@ impl PetRuntime {
 
         if !self.movement.has_route() {
             self.escape_route_active = false;
+            self.is_leaving_video = false;
             self.crossing_clear = None;
         }
         if self.crossing_clear.is_none() && !self.behavior.state().is_held() {
@@ -763,7 +837,10 @@ impl PetRuntime {
             && !self.is_hidden
             && now <= self.approach_hold_until;
 
-        if !self.behavior.state().is_held() {
+        self.update_cornered(now);
+        let is_away = self.update_away(now, delta_time, approach_held || is_adored);
+
+        if !is_away && !self.behavior.state().is_held() {
             // Gather, decide, apply. The decision runs every tick even when
             // something else owns the pet, so the seat verdict is never stale
             // by the time placement is allowed to act on it.
@@ -847,7 +924,7 @@ impl PetRuntime {
                 self.cancel_rest_for_activity(now);
                 self.movement.update_route(delta_time);
             } else if self.update_rest_lifecycle(
-                input.user_idle_duration,
+                situation.user_idle_duration,
                 // Suppressing a tail wag does not make the nearby hand absent
                 // for waking up or deciding whether it is time to sleep.
                 if is_adored { PointerProximity::Watching } else { decision.proximity },
@@ -956,6 +1033,7 @@ impl PetRuntime {
             },
             locomotion_rate: self.locomotion_rate(),
             interaction_enabled: !self.is_hidden && (owns_pointer || catch_is_live),
+            peeking_from: self.peeking_from(),
             luminance_requests: std::mem::take(&mut self.luminance_requests),
             diagnostics: std::mem::take(&mut self.diagnostics),
             persist_position: self.persist_position,
@@ -1036,7 +1114,9 @@ impl PetRuntime {
         match self.behavior.state() {
             BehaviorState::Wander
             | BehaviorState::FindSleepSpot
-            | BehaviorState::TravelToInterest => self.tuning.locomotion_animation_rate(),
+            | BehaviorState::TravelToInterest => {
+                self.tuning.locomotion_animation_rate() * self.running_scale()
+            }
             BehaviorState::WaitingForUser => HEAD_TILT_BASE_RATE,
             BehaviorState::LookAtPointer if self.is_petted => self.petting_animation_rate,
             BehaviorState::LookAtPointer => self
@@ -1054,6 +1134,14 @@ impl PetRuntime {
     fn apply_activity(&mut self, effects: Vec<ActivityEffect>, now: f64) {
         for effect in effects {
             match effect {
+                // Off the screen the news is taken in and nothing is made of
+                // it: a hop nobody sees now would be a hop too late afterwards.
+                ActivityEffect::CancelRest
+                | ActivityEffect::SettleInPlace { .. }
+                | ActivityEffect::CancelRoute
+                | ActivityEffect::ApplyReaction { .. }
+                | ActivityEffect::RequestLuminance { .. }
+                    if self.away.is_some() => {}
                 ActivityEffect::CancelRest => self.cancel_rest_for_activity(now),
                 ActivityEffect::SettleInPlace { source_id } => {
                     self.placement.settle_in_place(Some(&source_id), now)
@@ -1082,6 +1170,15 @@ impl PetRuntime {
             swift_max(requested, RESTING_LUMINANCE_REFRESH_INTERVAL)
         } else {
             requested
+        };
+        let interval = if self.playback.has_changed
+            || self.video.wants_second_look(self.last_tick_at.unwrap_or(0.0))
+        {
+            swift_min(interval, SECOND_LOOK_INTERVAL)
+        } else if self.playback.keeps_display_on {
+            swift_min(interval, LUMINANCE_REFRESH_INTERVAL)
+        } else {
+            interval
         };
         let centre = region.center();
         if self.world.display_containing(centre).is_none()
@@ -1121,7 +1218,8 @@ impl PetRuntime {
     ) -> PetSituation {
         let pointer = input.pointer;
         let is_watching = self.activity.is_watching_window();
-        let is_roaming = self.is_roaming_enabled && !is_watching
+        let is_cornered = self.was_cornered;
+        let is_roaming = self.is_roaming_enabled && !is_watching && !is_cornered
             && self.activity.sustained_reaction() != Some(CompanionReaction::Work);
         let is_stroll_due = is_roaming && !self.movement.has_route() && now >= self.next_wander_at;
 
@@ -1133,7 +1231,7 @@ impl PetRuntime {
             {
                 self.request_luminance(region, LUMINANCE_REFRESH_INTERVAL);
             }
-        } else if !self.movement.has_route() {
+        } else if !self.movement.has_route() || self.playback.keeps_display_on {
             self.request_luminance_for_roaming();
         }
 
@@ -1163,11 +1261,12 @@ impl PetRuntime {
 
         let mut world = placement_world(&self.world);
         world.focus = focus;
-        world.luminance = self.luminance.clone();
+        world.luminance = if is_cornered { None } else { self.luminance.clone() };
 
         PetSituation {
             timestamp: now,
             world,
+            video: if is_cornered { None } else { self.video_area.clone() },
             position: self.movement.position(),
             object_size: self.object_size,
             pointer_position: Some(pointer),
@@ -1206,7 +1305,11 @@ impl PetRuntime {
             rest_phase: self.rest_phase(now),
             activity_source_id: self.activity.active_source_id().map(str::to_owned),
             activity_hint: self.activity.hint().cloned(),
-            user_idle_duration: input.user_idle_duration,
+            user_idle_duration: if is_cornered {
+                swift_max(input.user_idle_duration, self.tuning.idle_before_rest)
+            } else {
+                input.user_idle_duration
+            },
             idle_before_rest: self.tuning.idle_before_rest,
             is_roaming_enabled: self.is_roaming_enabled,
             is_stroll_due,
@@ -1304,8 +1407,10 @@ impl PetRuntime {
                 false
             }
             PlacementIntent::Escape(point) => {
+                let is_on_video = self.is_on_video();
                 self.begin_stroll(*point, now, delta_time);
                 self.escape_route_active = self.movement.has_route();
+                self.is_leaving_video = is_on_video && self.escape_route_active;
                 false
             }
             // `SleepInPlace` lands here when rest declined to start -- the
@@ -1347,7 +1452,7 @@ impl PetRuntime {
         self.is_evade_transitioning = false;
         self.behavior
             .handle(BehaviorInput::BeginInterestTravel, now);
-        self.movement.set_maximum_speed(self.walking_speed());
+        self.movement.set_maximum_speed(self.pace());
         self.next_wander_at = f64::INFINITY;
         self.movement.update_route(delta_time);
         false

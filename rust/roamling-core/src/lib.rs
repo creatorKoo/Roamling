@@ -34,6 +34,7 @@ pub mod safe_zone;
 pub mod source_state;
 pub mod topology;
 pub mod tuning;
+mod video;
 pub mod world;
 
 pub use coordinate_space::DesktopCoordinateSpace;
@@ -61,7 +62,8 @@ pub use behavior::{
 };
 pub use movement::{MovementConfiguration, MovementController, MovementUpdate};
 pub use pet_runtime::{
-    Aimlessness, InteractionOutput, LuminanceRequest, PetRuntime, TickInput, TickOutput,
+    Aimlessness, InteractionOutput, LuminanceRequest, PetRuntime, ScreenSide, TickInput,
+    TickOutput,
 };
 pub use placement::{
     PetSituation, PlacementConfiguration, PlacementDirector, PlacementIntent, PlacementPolicy,
@@ -76,6 +78,7 @@ pub use emptiness::{
 };
 pub use interest::{BasicInterestPositionPlanner, InterestDestination, SeatEvaluation};
 pub use safe_zone::{BasicSafeZonePlanner, RestDestination};
+pub use video::{ScreenMotion, VideoArea};
 pub use tuning::{RuntimeTuning, RuntimeTuningKey, TUNING_KEYS};
 pub use topology::{DisplayPortal, DisplayRoute, DisplayTopology};
 pub use world::{DesktopWorldSnapshot, DisplaySnapshot, FocusSnapshot, LocationHint, SafeZone};

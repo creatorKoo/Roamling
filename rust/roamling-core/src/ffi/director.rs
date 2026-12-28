@@ -168,6 +168,8 @@ impl Placement {
         let situation = PetSituation {
             timestamp: situation.timestamp,
             world,
+            // Nor does it know a video from anything else on the screen.
+            video: None,
             position: WorldPoint::new(situation.x, situation.y),
             object_size: WorldSize::new(situation.object_width, situation.object_height),
             pointer_position: situation.pointer.and_then(|values| {

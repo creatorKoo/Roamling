@@ -20,6 +20,7 @@
 
 use std::time::{Duration, Instant};
 use windows::core::Interface;
+use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
 use windows::Win32::Graphics::Direct3D11::{
     D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D, D3D11_CPU_ACCESS_READ,
@@ -38,6 +39,10 @@ pub struct Duplicated {
     pub width: usize,
     pub height: usize,
     pub stride: usize,
+    /// What was drawn to in each of the `MOMENTS` before this, in the frame's
+    /// own pixels, or nothing when it was not watched for. It is what tells a
+    /// video from the rest of the desktop: `docs/protected-video.md`.
+    pub moments: Vec<Vec<RECT>>,
 }
 
 /// What a look at the screen came back with.
@@ -62,6 +67,15 @@ pub enum Look {
 /// duplication is copied into on every pass, for as long as the app runs.
 const SETTLE: Duration = Duration::from_millis(50);
 
+/// How many moments running a video has to be drawn in. Whatever else is going
+/// on, a line of text or a hover, misses one of them.
+const MOMENTS: usize = 3;
+/// How long each lasts: long enough for a frame at 13 a second to fall in it.
+const MOMENT: Duration = Duration::from_millis(80);
+/// A moment that ran on for this long says nothing about what is moving. The
+/// message loop was held up, by a menu or a machine under load.
+const TOO_LONG: Duration = Duration::from_millis(400);
+
 /// One display's duplication, kept alive across captures.
 ///
 /// Creating this costs far more than using it, and `AcquireNextFrame` only
@@ -77,6 +91,8 @@ pub struct Duplication {
     /// until it is released.
     holding: bool,
     released_at: Instant,
+    /// The moments so far, while a look is waiting for the rest of them.
+    watching: Option<Vec<Vec<RECT>>>,
 }
 
 impl Duplication {
@@ -147,6 +163,7 @@ impl Duplication {
                         staging: None,
                         holding: false,
                         released_at: Instant::now(),
+                        watching: None,
                     });
                 }
             }
@@ -164,6 +181,7 @@ impl Duplication {
                     self.duplication = fresh;
                     self.holding = false;
                     self.released_at = Instant::now();
+                    self.watching = None;
                     true
                 }
                 Err(_) => false,
@@ -203,22 +221,50 @@ impl Duplication {
         Some(texture)
     }
 
+    /// The dirty rectangles of the frame being held. None is the answer to any
+    /// trouble: the frame is still good for everything else it is read for.
+    unsafe fn redrawn(&self, info: &DXGI_OUTDUPL_FRAME_INFO) -> Vec<RECT> {
+        let size = std::mem::size_of::<RECT>();
+        let mut rects = vec![RECT::default(); info.TotalMetadataBufferSize as usize / size + 1];
+        let mut filled = 0u32;
+        let answer = self.duplication.GetFrameDirtyRects(
+            (rects.len() * size) as u32,
+            rects.as_mut_ptr(),
+            &mut filled,
+        );
+        rects.truncate(if answer.is_ok() { filled as usize / size } else { 0 });
+        rects
+    }
+
+    fn give_back(&mut self) {
+        if self.holding {
+            unsafe {
+                let _ = self.duplication.ReleaseFrame();
+            }
+            self.holding = false;
+            self.released_at = Instant::now();
+        }
+    }
+
     /// Take the next frame, if the screen has drawn one, and hand its pixels to
     /// `read`. A look takes two calls: one gives back the frame the last look
     /// kept, and one at least `SETTLE` later takes the new one.
-    pub fn next_frame<R>(&mut self, read: R) -> Result<Look, ()>
+    ///
+    /// With `watch` it takes a few more, to see what is moving. The first frame
+    /// comes with everything drawn since the last look, which on a desk in use
+    /// is all of it; what is drawn in each of the short moments after it is
+    /// what never stops. The pixels are still only read once.
+    pub fn next_frame<R>(&mut self, watch: bool, read: R) -> Result<Look, ()>
     where
         R: FnOnce(&[u8], Duplicated),
     {
         unsafe {
-            if self.holding {
-                let _ = self.duplication.ReleaseFrame();
-                self.holding = false;
-                self.released_at = Instant::now();
-            }
-            if self.released_at.elapsed() < SETTLE {
+            self.give_back();
+            let settled = if self.watching.is_some() { MOMENT } else { SETTLE };
+            if self.released_at.elapsed() < settled {
                 return Ok(Look::NotYet);
             }
+            let is_late = self.released_at.elapsed() > TOO_LONG;
 
             let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
             let mut resource: Option<IDXGIResource> = None;
@@ -230,7 +276,12 @@ impl Duplication {
             {
                 Ok(()) => {}
                 Err(error) if error.code() == DXGI_ERROR_WAIT_TIMEOUT => {
-                    return Ok(Look::Unchanged)
+                    // Watching, that is a moment in which nothing was drawn, so
+                    // nothing is playing. The frame before it still stands.
+                    return match self.watching.take() {
+                        Some(_) => self.hand_over(Vec::new(), read),
+                        None => Ok(Look::Unchanged),
+                    };
                 }
                 Err(error) if error.code() == DXGI_ERROR_ACCESS_LOST => {
                     // Locked screen, mode change, a full-screen app taking
@@ -253,7 +304,10 @@ impl Duplication {
             // permission to sit anywhere, including on the user's text. Every
             // capture session began with one.
             if info.LastPresentTime == 0 {
-                return Ok(Look::Unchanged);
+                return match self.watching.take() {
+                    Some(_) => self.hand_over(Vec::new(), read),
+                    None => Ok(Look::Unchanged),
+                };
             }
 
             let Some(resource) = resource else {
@@ -270,6 +324,37 @@ impl Duplication {
             };
             self.context.CopyResource(&staging, &frame);
 
+            let moments = match self.watching.take() {
+                None if !watch => Vec::new(),
+                None => {
+                    self.watching = Some(Vec::new());
+                    self.give_back();
+                    return Ok(Look::NotYet);
+                }
+                Some(_) if is_late => Vec::new(),
+                Some(mut moments) => {
+                    moments.push(self.redrawn(&info));
+                    if moments.len() < MOMENTS {
+                        self.watching = Some(moments);
+                        self.give_back();
+                        return Ok(Look::NotYet);
+                    }
+                    moments
+                }
+            };
+            self.hand_over(moments, read)
+        }
+    }
+
+    /// Reads the frame that was copied last.
+    fn hand_over<R>(&mut self, moments: Vec<Vec<RECT>>, read: R) -> Result<Look, ()>
+    where
+        R: FnOnce(&[u8], Duplicated),
+    {
+        let Some((staging, width, height)) = self.staging.clone() else {
+            return Err(());
+        };
+        unsafe {
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
             if self
                 .context
@@ -279,14 +364,15 @@ impl Duplication {
                 return Err(());
             }
             let stride = mapped.RowPitch as usize;
-            let height = description.Height as usize;
+            let height = height as usize;
             let pixels = std::slice::from_raw_parts(mapped.pData as *const u8, stride * height);
             read(
                 pixels,
                 Duplicated {
-                    width: description.Width as usize,
+                    width: width as usize,
                     height,
                     stride,
+                    moments,
                 },
             );
             self.context.Unmap(&staging, 0);
@@ -367,7 +453,7 @@ mod tests {
                 let mut looks = 0;
                 let look = loop {
                     looks += 1;
-                    let look = duplication.next_frame(|pixels, frame| {
+                    let look = duplication.next_frame(false, |pixels, frame| {
                         let at = (y as usize + 60) * frame.stride + (x as usize + 60) * 4;
                         seen = Some(pixels[at]);
                     });
