@@ -239,7 +239,7 @@ impl SsalPalette {
             || extension
                 .frame
                 .as_ref()
-                .is_none_or(|f| f.columns != 8 || f.rows != 3)
+                .is_none_or(|f| f.columns != 8 || ![3, 7].contains(&f.rows))
         {
             return None;
         }

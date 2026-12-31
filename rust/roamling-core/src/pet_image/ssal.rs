@@ -152,8 +152,8 @@ impl Source {
             }
         }
         let mut iris = vec![false; n];
-        if source.width == 1536 && [1872, 624].contains(&source.height) {
-            let offset = if source.height == 624 { 72 } else { 0 };
+        if source.width == 1536 && [1872, 624, 1456].contains(&source.height) {
+            let offset = if source.height == 1872 { 0 } else { 72 };
             for frame in 0..(source.height / 208 * 8) {
                 for &[left, top, right, bottom] in eyes::bounds(frame + offset) {
                     for y in top + 1..bottom - 1 {
@@ -219,18 +219,18 @@ impl Source {
 /// Authored v9 face bounds, not a generic eye heuristic. A tiny white patch
 /// enclosed by a paw outline also passes the ring test, so it must be excluded.
 fn in_head(source: &PetImageSource, pixel: usize) -> bool {
-    if source.width != 1536 || ![1872, 624].contains(&source.height) {
+    if source.width != 1536 || ![1872, 624, 1456].contains(&source.height) {
         return true; // Small synthetic images used by the operator tests.
     }
     let x = pixel % source.width;
     let y = pixel / source.width;
-    let frame = y / 208 * 8 + x / 192 + if source.height == 624 { 72 } else { 0 };
+    let frame = y / 208 * 8 + x / 192 + if source.height == 1872 { 0 } else { 72 };
     let (x, y) = (x % 192, y % 208);
     let (left, top, right, bottom) = match frame {
         8..=15 => (90, 30, 182, 140),
         16..=23 => (10, 30, 102, 140),
         56..=61 => (20, 48, 120, 147),
-        72..=74 | 88 => return false, // Closed sleeping eyes.
+        72..=74 | 84..=88 | 96..=127 => return false, // Closed, squeezed, or spiral eyes.
         89..=93 => (25, 65, 140, 166),
         _ => (32, 20, 145, 125),
     };

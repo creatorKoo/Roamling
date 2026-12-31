@@ -241,6 +241,24 @@ func petLogicTests() -> [LogicTest] {
             try expect(builtIn.extensionAtlas?.pixels == imported.extensionAtlas?.pixels)
             try expect(builtIn.tracks == imported.tracks)
             try expect(builtIn.behaviorMappings == imported.behaviorMappings)
+            try expect(builtIn.addressableFrameCount == 128, "Ssal 8x7 extension sheet missing")
+            for (capability, name) in [
+                (PetCapability.sleep, "sleeping"),
+                (.sit, "sitting"),
+                (.caught, "caught"),
+                (.gaze, "gaze"),
+                (.stretch, "stretching"),
+                (.celebrate, "celebrate"),
+                (.greet, "greeting"),
+                (.thrown, "thrown"),
+                (.thrownLeft, "thrown-left"),
+                (.dizzy, "dizzy"),
+                (.nod, "nodding")
+            ] {
+                let resolved = builtIn.resolver.resolution(capability)
+                try expect(resolved.track?.name == name, "Ssal \(capability) took \(resolved)")
+                try expect(resolved.provenance == .authored, "Ssal \(capability) should be authored")
+            }
             for capability in PetCapability.allCases {
                 try expect(builtIn.resolver.resolve(capability) == imported.resolver.resolve(capability))
             }
@@ -437,14 +455,14 @@ func petLogicTests() -> [LogicTest] {
         LogicTest(name: "built-in reactions run for exactly as long as the state holds") {
             // Roamling holds a transient state for the Petdex length, so a track
             // any longer loops or gets cut. The built-ins are the one place we
-            // author both sides, and they have to agree. The cheer is the one
-            // that differs: Bori draws a 1.2s one of its own and the core waits
-            // for it (`set_celebrate_track`), Ssal answers with the Petdex row.
+            // author both sides, and they have to agree. Both built-ins draw
+            // their own 1.2s cheer and greet and the core waits for them
+            // (`set_celebrate_track`, `set_greet_track`).
             for kind in BuiltInPetKind.allCases {
                 let pet = MascotPetFactory.make(kind, images: testImages)
                 for (capability, budget) in [
-                    (PetCapability.celebrate, kind == .mochi ? 1.2 : BehaviorTiming.celebrate),
-                    (.greet, kind == .mochi ? 1.2 : BehaviorTiming.celebrate),
+                    (PetCapability.celebrate, 1.2),
+                    (.greet, 1.2),
                     (.spark, BehaviorTiming.spark),
                     (.fail, BehaviorTiming.sad)
                 ] {

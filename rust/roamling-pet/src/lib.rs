@@ -460,7 +460,7 @@ mod tests {
     }
 
     /// A hello and a goodbye are the one paw, never the cheer, and the state
-    /// lasts exactly as long as it. Ssal has no wave of his own and borrows.
+    /// lasts exactly as long as it.
     #[test]
     fn the_wave_and_the_state_that_plays_it_are_the_same_length() {
         use roamling_core::source_state::{Milestone, SourceLevel, StateDeclaration};
@@ -468,7 +468,7 @@ mod tests {
             PetRuntime, RuntimeTuning, WorldPoint};
         for (asset, name, expected) in [
             (built_in_mochi().unwrap(), "greeting", timing::FULL_CELEBRATE),
-            (package::built_in_ssal().unwrap().asset, "waving", timing::CELEBRATE),
+            (package::built_in_ssal().unwrap().asset, "greeting", timing::FULL_CELEBRATE),
         ] {
             let resolver =
                 AnimationResolver::new(asset.tracks.clone(), asset.behavior_mappings.clone());
@@ -495,15 +495,14 @@ mod tests {
     }
 
     /// The state is held for as long as the cheer lasts, so the last frame is
-    /// the one it leaves on, and Ssal -- who answers with the Petdex row -- is
-    /// left at Petdex's length.
+    /// the one it leaves on.
     #[test]
     fn the_cheer_and_the_state_that_plays_it_are_the_same_length() {
         use roamling_core::{timing, AnimationResolver, BehaviorState, CompanionEvent,
             CompanionEventKind, PetCapability, PetRuntime, RuntimeTuning, WorldPoint};
         for (asset, name, expected) in [
             (built_in_mochi().unwrap(), "celebrate", timing::FULL_CELEBRATE),
-            (package::built_in_ssal().unwrap().asset, "waving", timing::CELEBRATE),
+            (package::built_in_ssal().unwrap().asset, "celebrate", timing::FULL_CELEBRATE),
         ] {
             let resolver =
                 AnimationResolver::new(asset.tracks.clone(), asset.behavior_mappings.clone());
@@ -546,42 +545,49 @@ mod tests {
             assert_eq!(extension.pixels[middle], 255, "cell {index} is empty");
         }
 
-        // Ssal has neither. He goes limp, and then he is sorry for himself.
+        // Ssal has his own tumble and dizzy rows on the 8x7 extension sheet (R40).
         let ssal = package::built_in_ssal().unwrap().asset;
         let resolver = AnimationResolver::new(ssal.tracks.clone(), ssal.behavior_mappings.clone());
-        let same = |capability, other| {
-            assert_eq!(resolver.resolve(capability).unwrap().name, resolver.resolve(other).unwrap().name);
+        let ssal_cells = |capability| -> Vec<usize> {
+            resolver.resolve(capability).unwrap().frames.iter().map(|frame| frame.index).collect()
         };
-        same(PetCapability::Thrown, PetCapability::Dragged);
-        same(PetCapability::ThrownLeft, PetCapability::Dragged);
-        same(PetCapability::Dizzy, PetCapability::Fail);
+        assert_eq!(ssal_cells(PetCapability::Thrown), (104..112).collect::<Vec<_>>());
+        assert_eq!(ssal_cells(PetCapability::ThrownLeft), [104, 111, 110, 109, 108, 107, 106, 105]);
+        let ssal_dizzy = resolver.resolve(PetCapability::Dizzy).unwrap();
+        assert!((ssal_dizzy.duration() - timing::DIZZY).abs() < 1e-9, "{}", ssal_dizzy.duration());
+        assert!(!ssal_dizzy.loops);
+        let ssal_ext = ssal.extension_atlas.as_ref().unwrap();
+        for index in (84..88).chain(96..120) {
+            let cell = ssal.frame_rect(index).expect("on Ssal extension sheet");
+            let middle = ((cell.y + 104) * ssal_ext.width + cell.x + 96) * 4 + 3;
+            assert_eq!(ssal_ext.pixels[middle], 255, "Ssal cell {index} is empty");
+        }
     }
 
     /// The core counts beats and hears nothing of the track, so the number is
     /// written on both sides.
     #[test]
-    fn a_nod_is_one_beat_long_and_only_bori_has_one() {
+    fn a_nod_is_one_beat_long_for_both_built_in_pets() {
         use roamling_core::{timing, AnimationResolver, PetCapability};
-        let asset = built_in_mochi().unwrap();
-        let resolver =
-            AnimationResolver::new(asset.tracks.clone(), asset.behavior_mappings.clone());
-        let nod = resolver.resolve(PetCapability::Nod).unwrap();
-        assert_eq!(nod.frames.iter().map(|frame| frame.index).collect::<Vec<_>>(),
-            (128..136).collect::<Vec<_>>());
-        assert!((nod.duration() - timing::NOD_BEAT).abs() < 1e-9, "{}", nod.duration());
-        assert!(nod.loops);
-        let extension = asset.extension_atlas.as_ref().unwrap();
-        for index in 128..136 {
-            let cell = asset.frame_rect(index).expect("on the sheet");
-            let middle = ((cell.y + 104) * extension.width + cell.x + 96) * 4 + 3;
-            assert_eq!(extension.pixels[middle], 255, "cell {index} is empty");
+        for (asset, start) in [
+            (built_in_mochi().unwrap(), 128usize),
+            (package::built_in_ssal().unwrap().asset, 120usize),
+        ] {
+            let resolver =
+                AnimationResolver::new(asset.tracks.clone(), asset.behavior_mappings.clone());
+            let nod = resolver.resolve(PetCapability::Nod).unwrap();
+            assert!((nod.duration() - timing::NOD_BEAT).abs() < 1e-9, "{}", nod.duration());
+            assert!(nod.loops);
+            let mut unique: Vec<usize> = nod.frames.iter().map(|frame| frame.index).collect();
+            unique.dedup();
+            assert_eq!(unique, (start..start + 8).collect::<Vec<_>>());
+            let extension = asset.extension_atlas.as_ref().unwrap();
+            for index in start..start + 8 {
+                let cell = asset.frame_rect(index).expect("on the sheet");
+                let middle = ((cell.y + 104) * extension.width + cell.x + 96) * 4 + 3;
+                assert_eq!(extension.pixels[middle], 255, "cell {index} is empty");
+            }
         }
-
-        // Ssal has none, and sits as he was.
-        let ssal = package::built_in_ssal().unwrap().asset;
-        let resolver = AnimationResolver::new(ssal.tracks.clone(), ssal.behavior_mappings.clone());
-        assert_eq!(resolver.resolve(PetCapability::Nod).unwrap().name,
-            resolver.resolve(PetCapability::Idle).unwrap().name);
     }
 
     /// Both of the dizzy eyes are found, whole, in every cell. Drawn as open
