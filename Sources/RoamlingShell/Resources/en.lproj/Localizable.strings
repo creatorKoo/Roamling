@@ -196,3 +196,5 @@
 "guide.changed.throw.body" = "Let go in the middle of a quick drag and Bori tumbles through the air, bounces, and sits there dizzy for a moment. Stop before you let go and it is simply put down, as before.";
 "guide.changed.music.title" = "Nods along to your music";
 "guide.changed.music.body" = "On Windows, when music plays in the background while Bori is resting, Bori nods along for a few beats and then rests again. Turn it off any time under Awareness.";
+"guide.changed.ssalRedraw.title" = "Ssal, redrawn";
+"guide.changed.ssalRedraw.body" = "Every picture of Ssal is new in one unified style. Ssal now cheers with both paws, waves goodbye, tumbles and gets dizzy when tossed, and nods along to your music.";

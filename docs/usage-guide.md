@@ -76,3 +76,5 @@ Ctrl/Command로 회피를 멈추고 잡는 방법을 첫 항목으로 설명한�
 
 0.7.5는 안내 revision 6으로 음악에 고개 까딱(`guide.changed.music`)을 알린다. Windows에만 있어 문구가 그렇게 말한다 — macOS에
 만들면 고친다.
+
+0.7.6은 안내 revision 7로 전체 톤 통일 리메이크와 누락 확장 모션 5종이 추가된 쌀(`guide.changed.ssalRedraw`)을 알린다.
